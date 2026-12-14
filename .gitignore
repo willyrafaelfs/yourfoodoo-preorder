@@ -15,3 +15,8 @@ build/
 npm-debug.log*
 next-env.d.ts
 *.tsbuildinfo
+
+# tambahan dari create-next-app
+/coverage
+*.pem
+.vercel
