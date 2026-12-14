@@ -123,3 +123,35 @@ export async function ubahPengeluaran(
   revalidatePath('/admin/pengeluaran');
   redirect(`/admin/pengeluaran?pesan=diubah&bulan=${hasil.data.tanggal.slice(0, 7)}`);
 }
+
+// [AI] prompt: "Tambahkan aksi hapus pengeluaran operasional dengan dialog konfirmasi yang memperbarui daftar dan total setelah berhasil."
+// Dipanggil TombolHapus sesudah admin menekan "Hapus" di dialog konfirmasi. Tidak redirect:
+// hasilnya ditampilkan sebagai toast, sedangkan revalidatePath membuat daftar dan total dimuat ulang.
+// Tidak ada tabel lain yang merujuk pengeluaran_operasional, jadi baris bisa langsung dihapus.
+export async function hapusPengeluaran(idPengeluaran: number): Promise<HasilAksi> {
+  // Id terikat lewat bind dan bisa diubah di browser, jadi diperiksa ulang.
+  const id = ubahKeIdPengeluaran(idPengeluaran);
+  if (id === null) {
+    return { berhasil: false, pesan: 'Data pengeluaran tidak ditemukan.' };
+  }
+
+  try {
+    // Setara SQL: DELETE FROM pengeluaran_operasional WHERE id_pengeluaran = $1 RETURNING id_pengeluaran;
+    const dihapus = await db
+      .delete(pengeluaranOperasional)
+      .where(eq(pengeluaranOperasional.idPengeluaran, id))
+      .returning({ idPengeluaran: pengeluaranOperasional.idPengeluaran });
+
+    // Nol baris berarti data sudah dihapus lebih dulu (misalnya dari tab lain).
+    // Daftar tetap dimuat ulang supaya baris yang sudah tidak ada itu hilang dari tabel.
+    if (dihapus.length === 0) {
+      revalidatePath('/admin/pengeluaran');
+      return { berhasil: false, pesan: 'Data pengeluaran tidak ditemukan. Mungkin sudah dihapus.' };
+    }
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT) };
+  }
+
+  revalidatePath('/admin/pengeluaran');
+  return { berhasil: true, pesan: 'Pengeluaran berhasil dihapus.' };
+}

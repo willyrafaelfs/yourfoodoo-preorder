@@ -12,8 +12,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { BarisKosong } from '@/components/umum/baris-kosong';
+import { TombolHapus } from '@/components/umum/tombol-hapus';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import { formatTanggal } from '@/lib/util/waktu-wib';
+import { hapusPengeluaran } from '../actions';
 import type { ambilDaftarPengeluaran, ambilRingkasanPengeluaran } from '../queries';
 
 // [AI] prompt: "Buat query pembaca pengeluaran operasional dengan filter bulan dan kategori beserta ringkasan jumlah dan totalnya, lalu halaman daftar di /admin/pengeluaran sesuai wireframe W-16."
@@ -85,12 +87,20 @@ export function TabelPengeluaran({ daftar, ringkasan, bulan }: PropsTabelPengelu
               {/* [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran." */}
               {/* Di HP hanya ikon pensil; teks "Ubah" tetap dibaca pembaca layar lewat sr-only. */}
               <TableCell className="text-right align-top">
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/admin/pengeluaran/${baris.idPengeluaran}/ubah`}>
-                    <PencilIcon />
-                    <span className="sr-only sm:not-sr-only">Ubah</span>
-                  </Link>
-                </Button>
+                <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href={`/admin/pengeluaran/${baris.idPengeluaran}/ubah`}>
+                      <PencilIcon />
+                      <span className="sr-only sm:not-sr-only">Ubah</span>
+                    </Link>
+                  </Button>
+                  {/* [AI] prompt: "Tambahkan aksi hapus pengeluaran operasional dengan dialog konfirmasi yang memperbarui daftar dan total setelah berhasil." */}
+                  {/* bind mengikat id baris ini; namaData muncul di judul dialog agar admin yakin data mana yang dihapus. */}
+                  <TombolHapus
+                    aksiHapus={hapusPengeluaran.bind(null, baris.idPengeluaran)}
+                    namaData={`pengeluaran "${baris.deskripsi}" (${formatRupiah(baris.nominal)})`}
+                  />
+                </div>
               </TableCell>
             </TableRow>
           );
