@@ -1,0 +1,77 @@
+'use client';
+
+import { useState, useTransition, type MouseEvent } from 'react';
+import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import type { HasilAksi } from '@/lib/util/hasil-aksi';
+
+// [AI] prompt: "Siapkan shadcn/ui, tema warna dan font yang dipakai semua modul, komponen umum untuk halaman daftar dan form, serta layout area toko, admin, dan dapur dengan menu navigasi ke seluruh halaman W-01 sampai W-22."
+type PropsTombolHapus = {
+  // Server Action yang sudah di-bind dengan id, misalnya hapusSupplier.bind(null, supplier.idSupplier)
+  aksiHapus: () => Promise<HasilAksi>;
+  namaData: string;
+};
+
+// [AI] prompt: "Siapkan shadcn/ui, tema warna dan font yang dipakai semua modul, komponen umum untuk halaman daftar dan form, serta layout area toko, admin, dan dapur dengan menu navigasi ke seluruh halaman W-01 sampai W-22."
+// Minta konfirmasi dulu, lalu jalankan aksi hapus. Dialog tetap terbuka selama proses
+// agar pengguna melihat "Menghapus...", dan hasilnya ditampilkan lewat toast.
+export function TombolHapus({ aksiHapus, namaData }: PropsTombolHapus) {
+  const [sudahTerbuka, setSudahTerbuka] = useState(false);
+  const [adaProsesHapus, mulaiTransisi] = useTransition();
+
+  function jalankanHapus(e: MouseEvent) {
+    // Cegah dialog tertutup otomatis; ditutup manual setelah aksi selesai.
+    e.preventDefault();
+    mulaiTransisi(async () => {
+      try {
+        const hasil = await aksiHapus();
+        if (hasil.berhasil) {
+          toast.success(hasil.pesan ?? 'Data berhasil dihapus.');
+        } else {
+          toast.error(hasil.pesan ?? 'Data gagal dihapus.');
+        }
+      } catch {
+        // Misalnya koneksi ke server terputus sebelum aksi selesai.
+        toast.error('Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.');
+      }
+      setSudahTerbuka(false);
+    });
+  }
+
+  return (
+    <AlertDialog open={sudahTerbuka} onOpenChange={setSudahTerbuka}>
+      <AlertDialogTrigger asChild>
+        <Button variant="destructive" size="sm">
+          Hapus
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Hapus {namaData}?</AlertDialogTitle>
+          <AlertDialogDescription>Data yang dihapus tidak bisa dikembalikan.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={adaProsesHapus}>Batal</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={jalankanHapus}
+            disabled={adaProsesHapus}
+            className="bg-destructive text-white hover:bg-destructive/90"
+          >
+            {adaProsesHapus ? 'Menghapus...' : 'Hapus'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
