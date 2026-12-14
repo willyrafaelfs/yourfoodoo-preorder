@@ -63,11 +63,10 @@ export function TombolHapus({ aksiHapus, namaData }: PropsTombolHapus) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={adaProsesHapus}>Batal</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={jalankanHapus}
-            disabled={adaProsesHapus}
-            className="bg-destructive text-white hover:bg-destructive/90"
-          >
+          {/* [AI] prompt: "Iya, kemudian lanjut ke langkah 6" (persetujuan usulan: ganti kelas warna tombol konfirmasi dengan variant="destructive") */}
+          {/* Pakai variant, bukan className: helper cn tidak menghapus kelas Tailwind yang bertabrakan,
+              sehingga bg-destructive kalah oleh bg-primary bawaan tombol. */}
+          <AlertDialogAction onClick={jalankanHapus} disabled={adaProsesHapus} variant="destructive">
             {adaProsesHapus ? 'Menghapus...' : 'Hapus'}
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -9,6 +9,12 @@ import { sql } from 'drizzle-orm';
 
 // [AI] prompt: "Hubungkan aplikasi ke basis data PostgreSQL hasil Tugas 6 memakai Drizzle ORM dan driver pg, lalu buat skema Drizzle dengan drizzle-kit pull dan bagi per modul sesuai pemilik tabelnya."
 // Diubah dari hasil pull: `mode: 'string'` dibuang dari kolom timestamp agar TIMESTAMPTZ dibaca sebagai Date.
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Tabel 1 `pengguna`: semua akun (pelanggan, admin, staf_dapur). Sudah dicocokkan dengan db/sql/01_akun_laporan.sql.
+// - ck_pengguna_peran : peran hanya 'pelanggan', 'admin', atau 'staf_dapur'.
+// - ck_pengguna_login : pelanggan wajib punya google_id (login Google); admin dan staf wajib punya
+//   password_hash (login email + password). Jadi menambah akun staf tanpa password akan ditolak basis data.
+// - no_hp boleh NULL di tabel, tetapi wajib diisi pelanggan sebelum memesan (dicek aplikasi, Tugas 8).
 export const pengguna = pgTable("pengguna", {
 	idPengguna: integer("id_pengguna").primaryKey().generatedAlwaysAsIdentity({ name: "pengguna_id_pengguna_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	nama: varchar({ length: 100 }).notNull(),
@@ -30,6 +36,12 @@ export const pengguna = pgTable("pengguna", {
 
 // [AI] prompt: "Hubungkan aplikasi ke basis data PostgreSQL hasil Tugas 6 memakai Drizzle ORM dan driver pg, lalu buat skema Drizzle dengan drizzle-kit pull dan bagi per modul sesuai pemilik tabelnya."
 // Diubah dari hasil pull: `mode: 'string'` dibuang dari kolom timestamp agar TIMESTAMPTZ dibaca sebagai Date.
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Tabel 13 `pengeluaran_operasional`: biaya non-bahan, mengurangi laba bersih bulanan (AB-12, W-18).
+// - ck_pengeluaran_kategori : hanya 'utilitas' (gas, listrik, air) atau 'transportasi' (keputusan klien L.3 no. 5).
+// - ck_pengeluaran_nominal  : nominal > 0. NUMERIC(12,2) dibaca Drizzle sebagai string, misalnya "205000.00".
+// - fk_pengeluaran_dicatat_oleh : merujuk pengguna, ON DELETE RESTRICT (akun pencatat tidak bisa dihapus).
+// Tidak ada tabel lain yang merujuk tabel ini, jadi baris pengeluaran selalu bisa dihapus.
 export const pengeluaranOperasional = pgTable("pengeluaran_operasional", {
 	idPengeluaran: integer("id_pengeluaran").primaryKey().generatedAlwaysAsIdentity({ name: "pengeluaran_operasional_id_pengeluaran_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	tanggal: date().notNull(),

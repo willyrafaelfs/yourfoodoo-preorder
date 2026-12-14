@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { hariIniWIB } from '@/lib/util/waktu-wib';
+
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Nilai kategori yang sah, sama persis dengan CHECK ck_pengeluaran_kategori di basis data
+// (keputusan klien Tugas 5 L.3 no. 5: hanya dua kategori).
+export const NILAI_KATEGORI_PENGELUARAN = ['utilitas', 'transportasi'] as const;
+
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+export type KategoriPengeluaran = (typeof NILAI_KATEGORI_PENGELUARAN)[number];
+
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Label yang dilihat admin di form, filter, dan badge tabel.
+export const KATEGORI_PENGELUARAN: Record<KategoriPengeluaran, string> = {
+  utilitas: 'Utilitas (gas, listrik, air)',
+  transportasi: 'Transportasi (kurir, ambil barang)',
+};
+
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Batas atas nominal satu transaksi, mencegah salah ketik nol berlebih.
+export const NOMINAL_MAKSIMUM = 100_000_000;
+
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Skema form pengeluaran. Dipakai dua kali: di browser (onSubmit) agar admin cepat tahu salahnya,
+// dan di Server Action agar data tetap aman walaupun validasi browser dilewati.
+// `abort: true` menghentikan pemeriksaan berikutnya, jadi isian kosong hanya memunculkan satu pesan.
+export const skemaPengeluaran = z.object({
+  tanggal: z
+    .string()
+    .trim()
+    .min(1, { error: 'Tanggal wajib diisi.', abort: true })
+    .pipe(z.iso.date({ error: 'Format tanggal tidak valid.' })) // menolak juga 2026-02-30
+    // String YYYY-MM-DD bisa dibandingkan langsung. hariIniWIB() dipanggil saat validasi,
+    // bukan saat file dimuat, supaya server yang menyala berhari-hari tetap memakai tanggal terbaru.
+    .refine((tanggal) => tanggal <= hariIniWIB(), { error: 'Tanggal tidak boleh di masa depan.' }),
+  kategori: z.enum(NILAI_KATEGORI_PENGELUARAN, { error: 'Pilih kategori.' }),
+  deskripsi: z
+    .string()
+    .trim() // "   " menjadi "" sehingga ditolak oleh min(3)
+    .min(3, { error: 'Deskripsi minimal 3 karakter.' })
+    .max(255, { error: 'Deskripsi paling banyak 255 karakter.' }),
+  // Regex dulu agar "13.000", "-5000", "1e5", dan "22000,50" ditolak, bukan diam-diam diubah
+  // menjadi angka lain oleh Number(). Setelah lolos baru diubah ke number dan dicek rentangnya.
+  nominal: z
+    .string()
+    .trim()
+    .min(1, { error: 'Nominal wajib diisi.', abort: true })
+    .regex(/^\d+$/, { error: 'Nominal hanya angka bulat tanpa titik atau koma, misalnya 22000.', abort: true })
+    .transform((teks) => Number(teks))
+    .pipe(
+      z
+        .number()
+        .min(1, { error: 'Nominal harus Rp1 sampai Rp100.000.000.' })
+        .max(NOMINAL_MAKSIMUM, { error: 'Nominal harus Rp1 sampai Rp100.000.000.' }),
+    ),
+});
+
+// [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
+// Data setelah lolos validasi: { tanggal: string, kategori: 'utilitas' | 'transportasi', deskripsi: string, nominal: number }
+export type DataPengeluaran = z.infer<typeof skemaPengeluaran>;
+
+// [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// Batas kolom INTEGER PostgreSQL. Id di atas ini tidak mungkin ada dan akan membuat query galat.
+export const ID_MAKSIMUM = 2_147_483_647;
+
+// [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// Id datang dari URL (/admin/pengeluaran/abc/ubah) atau dari form, jadi bisa berisi apa saja.
+// Hasil null berarti "tidak ditemukan", bukan galat server.
+export function ubahKeIdPengeluaran(nilai: string | number): number | null {
+  const teks = String(nilai);
+  if (!/^\d+$/.test(teks)) return null;
+  const id = Number(teks);
+  return id >= 1 && id <= ID_MAKSIMUM ? id : null;
+}
