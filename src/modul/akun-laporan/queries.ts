@@ -81,3 +81,27 @@ export async function ambilRingkasanPengeluaran(filter: FilterPengeluaran) {
   // SUM dari nol baris menghasilkan NULL, jadi diganti "0" agar tampil Rp0.
   return { jumlahTransaksi: hasil.jumlahTransaksi, totalNominal: hasil.totalNominal ?? '0' };
 }
+
+// [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// Setara SQL:
+//   SELECT p.id_pengeluaran, p.tanggal, p.kategori, p.deskripsi, p.nominal, u.nama
+//   FROM pengeluaran_operasional p
+//   INNER JOIN pengguna u ON p.dicatat_oleh = u.id_pengguna
+//   WHERE p.id_pengeluaran = $1;
+// Mengembalikan undefined bila id tidak ada, supaya halaman bisa menampilkan 404.
+export async function ambilPengeluaranById(idPengeluaran: number) {
+  const [baris] = await db
+    .select({
+      idPengeluaran: pengeluaranOperasional.idPengeluaran,
+      tanggal: pengeluaranOperasional.tanggal,
+      kategori: pengeluaranOperasional.kategori,
+      deskripsi: pengeluaranOperasional.deskripsi,
+      nominal: pengeluaranOperasional.nominal,
+      namaPencatat: pengguna.nama,
+    })
+    .from(pengeluaranOperasional)
+    .innerJoin(pengguna, eq(pengeluaranOperasional.dicatatOleh, pengguna.idPengguna))
+    .where(eq(pengeluaranOperasional.idPengeluaran, idPengeluaran));
+
+  return baris;
+}

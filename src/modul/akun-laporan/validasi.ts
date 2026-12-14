@@ -58,3 +58,17 @@ export const skemaPengeluaran = z.object({
 // [AI] prompt: "Periksa skema Drizzle tabel pengeluaran_operasional dan pengguna terhadap db/sql/01_akun_laporan.sql, lalu buat skema validasi Zod untuk form pengeluaran operasional di src/modul/akun-laporan/validasi.ts."
 // Data setelah lolos validasi: { tanggal: string, kategori: 'utilitas' | 'transportasi', deskripsi: string, nominal: number }
 export type DataPengeluaran = z.infer<typeof skemaPengeluaran>;
+
+// [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// Batas kolom INTEGER PostgreSQL. Id di atas ini tidak mungkin ada dan akan membuat query galat.
+export const ID_MAKSIMUM = 2_147_483_647;
+
+// [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// Id datang dari URL (/admin/pengeluaran/abc/ubah) atau dari form, jadi bisa berisi apa saja.
+// Hasil null berarti "tidak ditemukan", bukan galat server.
+export function ubahKeIdPengeluaran(nilai: string | number): number | null {
+  const teks = String(nilai);
+  if (!/^\d+$/.test(teks)) return null;
+  const id = Number(teks);
+  return id >= 1 && id <= ID_MAKSIMUM ? id : null;
+}

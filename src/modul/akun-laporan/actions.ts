@@ -2,13 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { ambilPenggunaSementara } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { terjemahkanGalatDb } from '@/lib/db/galat';
+import { GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
 import { pengeluaranOperasional } from '@/lib/db/skema';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
-import { skemaPengeluaran } from './validasi';
+import { skemaPengeluaran, ubahKeIdPengeluaran } from './validasi';
 
 // [AI] prompt: "Buat halaman /admin/pengeluaran/baru berisi form catat pengeluaran dengan validasi di browser, serta Server Action tambahPengeluaran yang menyimpan data ke basis data."
 // Pesan khusus bila basis data menolak data (nama constraint dari db/sql/01_akun_laporan.sql).
@@ -67,4 +68,58 @@ export async function tambahPengeluaran(_stateSebelum: HasilAksi, formData: Form
   // ?bulan= diisi bulan dari tanggal pengeluaran, agar data baru langsung terlihat di daftar.
   revalidatePath('/admin/pengeluaran');
   redirect(`/admin/pengeluaran?pesan=ditambah&bulan=${hasil.data.tanggal.slice(0, 7)}`);
+}
+
+// [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// Id diikat lewat ubahPengeluaran.bind(null, id) di halaman ubah, sehingga parameter pertama adalah id
+// dan dua parameter berikutnya diisi useActionState seperti biasa.
+export async function ubahPengeluaran(
+  idPengeluaran: number,
+  _stateSebelum: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const nilai = ambilIsianForm(formData);
+
+  // Nilai yang diikat dengan bind tetap dikirim lewat browser, jadi diperiksa ulang di sini.
+  const id = ubahKeIdPengeluaran(idPengeluaran);
+  if (id === null) {
+    return { berhasil: false, pesan: 'Data pengeluaran tidak ditemukan.', nilai };
+  }
+
+  const hasil = skemaPengeluaran.safeParse(nilai);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai,
+    };
+  }
+
+  try {
+    // Setara SQL: UPDATE pengeluaran_operasional
+    //             SET tanggal = $1, kategori = $2, deskripsi = $3, nominal = $4
+    //             WHERE id_pengeluaran = $5 RETURNING id_pengeluaran;
+    // dicatat_oleh sengaja tidak diubah: kolom itu mencatat siapa yang pertama kali mencatat.
+    const diubah = await db
+      .update(pengeluaranOperasional)
+      .set({
+        tanggal: hasil.data.tanggal,
+        kategori: hasil.data.kategori,
+        deskripsi: hasil.data.deskripsi,
+        nominal: String(hasil.data.nominal),
+      })
+      .where(eq(pengeluaranOperasional.idPengeluaran, id))
+      .returning({ idPengeluaran: pengeluaranOperasional.idPengeluaran });
+
+    // Nol baris berubah berarti data sudah dihapus orang lain sejak form dibuka.
+    if (diubah.length === 0) {
+      throw new GalatAplikasi('PENGELUARAN_TIDAK_DITEMUKAN', 'Data pengeluaran tidak ditemukan.');
+    }
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT), nilai };
+  }
+
+  revalidatePath('/admin/pengeluaran');
+  redirect(`/admin/pengeluaran?pesan=diubah&bulan=${hasil.data.tanggal.slice(0, 7)}`);
 }

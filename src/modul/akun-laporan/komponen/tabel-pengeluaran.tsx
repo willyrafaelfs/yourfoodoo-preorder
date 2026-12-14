@@ -1,4 +1,7 @@
+import Link from 'next/link';
+import { PencilIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -55,10 +58,12 @@ export function TabelPengeluaran({ daftar, ringkasan, bulan }: PropsTabelPengelu
           <TableHead>Deskripsi</TableHead>
           <TableHead className="text-right">Nominal</TableHead>
           <TableHead className="hidden md:table-cell">Dicatat oleh</TableHead>
+          {/* [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran." */}
+          <TableHead className="text-right">Aksi</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {daftar.length === 0 && <BarisKosong colSpan={5} />}
+        {daftar.length === 0 && <BarisKosong colSpan={6} />}
         {daftar.map((baris) => {
           const badgeKategori = (
             <Badge variant={baris.kategori === 'utilitas' ? 'secondary' : 'outline'}>
@@ -76,6 +81,16 @@ export function TabelPengeluaran({ daftar, ringkasan, bulan }: PropsTabelPengelu
               <TableCell className="text-right align-top tabular-nums">{formatRupiah(baris.nominal)}</TableCell>
               <TableCell className="hidden align-top text-muted-foreground md:table-cell">
                 {baris.namaPencatat}
+              </TableCell>
+              {/* [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran." */}
+              {/* Di HP hanya ikon pensil; teks "Ubah" tetap dibaca pembaca layar lewat sr-only. */}
+              <TableCell className="text-right align-top">
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href={`/admin/pengeluaran/${baris.idPengeluaran}/ubah`}>
+                    <PencilIcon />
+                    <span className="sr-only sm:not-sr-only">Ubah</span>
+                  </Link>
+                </Button>
               </TableCell>
             </TableRow>
           );
@@ -96,6 +111,7 @@ export function TabelPengeluaran({ daftar, ringkasan, bulan }: PropsTabelPengelu
             {formatRupiah(ringkasan.totalNominal)}
           </TableCell>
           <TableCell className="hidden md:table-cell" />
+          <TableCell />
         </TableRow>
       </TableFooter>
     </Table>
