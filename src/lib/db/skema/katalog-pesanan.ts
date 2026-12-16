@@ -11,6 +11,9 @@ import { bahanBaku } from './inventori-pembelian';
 
 // [AI] prompt: "Hubungkan aplikasi ke basis data PostgreSQL hasil Tugas 6 memakai Drizzle ORM dan driver pg, lalu buat skema Drizzle dengan drizzle-kit pull dan bagi per modul sesuai pemilik tabelnya."
 // Diubah dari hasil pull: `mode: 'string'` dibuang dari kolom timestamp agar TIMESTAMPTZ dibaca sebagai Date.
+// [AI] prompt: "Periksa skema Drizzle tabel kue dan resep_kue terhadap db/sql/03_katalog_pesanan.sql, lalu buat skema validasi Zod untuk form kue beserta resepnya di src/modul/katalog-pesanan/validasi.ts."
+//   Tugas 7 · Jiyad
+// Tabel kue menyimpan katalog rasa, harga, berat, dan status tampil di katalog.
 export const kue = pgTable("kue", {
 	idKue: integer("id_kue").primaryKey().generatedAlwaysAsIdentity({ name: "kue_id_kue_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	namaKue: varchar("nama_kue", { length: 100 }).notNull(),
@@ -26,6 +29,9 @@ export const kue = pgTable("kue", {
 	check("ck_kue_harga", sql`harga > (0)::numeric`),
 ]);
 
+// [AI] prompt: "Periksa skema Drizzle tabel kue dan resep_kue terhadap db/sql/03_katalog_pesanan.sql, lalu buat skema validasi Zod untuk form kue beserta resepnya di src/modul/katalog-pesanan/validasi.ts."
+//   Tugas 7 · Jiyad
+// Tabel resep_kue menyimpan takaran setiap bahan untuk memproduksi satu kue.
 export const resepKue = pgTable("resep_kue", {
 	idResep: integer("id_resep").primaryKey().generatedAlwaysAsIdentity({ name: "resep_kue_id_resep_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	idKue: integer("id_kue").notNull(),

@@ -1,0 +1,307 @@
+'use server';
+
+import { and, eq, inArray } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { db } from '@/lib/db';
+import { bahanBaku, kue, resepKue } from '@/lib/db/skema';
+import {
+  ambilGalatPg,
+  terjemahkanGalatDb,
+} from '@/lib/db/galat';
+import type { HasilAksi } from '@/lib/util/hasil-aksi';
+import { skemaKue, type DataKue } from './validasi';
+
+// [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
+//   Tugas 7 · Jiyad
+const PESAN_CONSTRAINT = {
+  uq_kue_nama: 'Nama kue sudah dipakai.',
+  uq_resep: 'Satu bahan hanya boleh muncul sekali di resep.',
+  ck_kue_harga: 'Harga harus lebih dari 0.',
+  ck_kue_berat: 'Berat harus lebih dari 0.',
+  ck_resep_takaran: 'Takaran harus lebih dari 0.',
+};
+
+// [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
+//   Tugas 7 · Jiyad
+// Data resep datang sebagai JSON tersembunyi, sehingga perlu diurai sebelum validasi Zod.
+function bacaFormKue(formData: FormData) {
+  const teksResep = formData.get('resep');
+  let resep: unknown;
+  let resepValid = false;
+
+  if (typeof teksResep === 'string') {
+    try {
+      resep = JSON.parse(teksResep) as unknown;
+      resepValid = Array.isArray(resep);
+    } catch {
+      resepValid = false;
+    }
+  }
+
+  const nilai = {
+    namaKue: formData.get('namaKue'),
+    deskripsi: formData.get('deskripsi'),
+    beratGram: formData.get('beratGram') ?? undefined,
+    harga: formData.get('harga'),
+    statusAktif: formData.has('statusAktif'),
+    resep: resepValid ? resep : [],
+  };
+
+  return {
+    nilai,
+    nilaiForm: {
+      namaKue: typeof nilai.namaKue === 'string' ? nilai.namaKue : '',
+      deskripsi: typeof nilai.deskripsi === 'string' ? nilai.deskripsi : '',
+      beratGram: typeof nilai.beratGram === 'string' ? nilai.beratGram : '',
+      harga: typeof nilai.harga === 'string' ? nilai.harga : '',
+      statusAktif: nilai.statusAktif ? 'true' : 'false',
+      resep: typeof teksResep === 'string' ? teksResep : '[]',
+    },
+    resepValid,
+  };
+}
+
+// [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
+//   Tugas 7 · Jiyad
+// Galat Zod disusun berdasarkan jalur isian agar dapat ditampilkan tepat di kolomnya.
+function ambilGalatValidasi(issues: { path: PropertyKey[]; message: string }[]) {
+  const galat: Record<string, string[]> = {};
+  for (const issue of issues) {
+    const kunci = issue.path.map(String).join('.') || 'form';
+    galat[kunci] = [...(galat[kunci] ?? []), issue.message];
+  }
+  return galat;
+}
+
+// [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
+//   Tugas 7 · Jiyad
+// Bahan aktif diverifikasi lagi di server agar isian palsu dari browser tidak tersimpan.
+async function bahanResepMasihAktif(data: DataKue) {
+  const idBahan = data.resep.map((baris) => baris.idBahan);
+  const bahanAktif = await db
+    .select({ idBahan: bahanBaku.idBahan })
+    .from(bahanBaku)
+    .where(and(eq(bahanBaku.statusAktif, true), inArray(bahanBaku.idBahan, idBahan)));
+  const tersedia = new Set(bahanAktif.map((bahan) => bahan.idBahan));
+  return idBahan.every((id) => tersedia.has(id));
+}
+
+// [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
+//   Tugas 7 · Jiyad
+// Kue dan seluruh resep ditulis atomik agar tidak ada kue setengah tersimpan.
+export async function tambahKue(
+  _state: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const { nilai, nilaiForm, resepValid } = bacaFormKue(formData);
+  if (!resepValid) {
+    return {
+      berhasil: false,
+      galat: { resep: ['Data resep tidak valid. Periksa kembali isian bahan.'] },
+      nilai: nilaiForm,
+    };
+  }
+
+  const hasilValidasi = skemaKue.safeParse(nilai);
+  if (!hasilValidasi.success) {
+    return {
+      berhasil: false,
+      galat: ambilGalatValidasi(hasilValidasi.error.issues),
+      nilai: nilaiForm,
+    };
+  }
+
+  try {
+    if (!(await bahanResepMasihAktif(hasilValidasi.data))) {
+      return {
+        berhasil: false,
+        galat: { resep: ['Pilih bahan baku yang masih aktif.'] },
+        nilai: nilaiForm,
+      };
+    }
+
+    await db.transaction(async (tx) => {
+      const [kueBaru] = await tx
+        .insert(kue)
+        .values({
+          namaKue: hasilValidasi.data.namaKue,
+          deskripsi: hasilValidasi.data.deskripsi ?? null,
+          beratGram: hasilValidasi.data.beratGram,
+          harga: String(hasilValidasi.data.harga),
+          statusAktif: hasilValidasi.data.statusAktif,
+        })
+        .returning({ idKue: kue.idKue });
+
+      await tx.insert(resepKue).values(
+        hasilValidasi.data.resep.map((baris) => ({
+          idKue: kueBaru.idKue,
+          idBahan: baris.idBahan,
+          takaran: baris.takaran,
+        })),
+      );
+    });
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
+      nilai: nilaiForm,
+    };
+  }
+
+  revalidatePath('/admin/kue');
+  redirect('/admin/kue?pesan=ditambah');
+}
+
+// [AI] prompt: "Buat halaman /admin/kue/[id]/ubah yang memuat data kue dan resepnya dari basis data ke form, serta Server Action ubahKue yang memperbarui kue dan mengganti resepnya dalam satu transaksi."
+//   Tugas 7 · Jiyad
+// Resep lama dihapus lalu diisi ulang dalam transaksi yang sama dengan pembaruan kue.
+export async function ubahKue(
+  idKue: number,
+  _state: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const { nilai, nilaiForm, resepValid } = bacaFormKue(formData);
+  if (!resepValid) {
+    return {
+      berhasil: false,
+      galat: { resep: ['Data resep tidak valid. Periksa kembali isian bahan.'] },
+      nilai: nilaiForm,
+    };
+  }
+
+  const hasilValidasi = skemaKue.safeParse(nilai);
+  if (!hasilValidasi.success) {
+    return {
+      berhasil: false,
+      galat: ambilGalatValidasi(hasilValidasi.error.issues),
+      nilai: nilaiForm,
+    };
+  }
+
+  try {
+    if (!(await bahanResepMasihAktif(hasilValidasi.data))) {
+      return {
+        berhasil: false,
+        galat: { resep: ['Pilih bahan baku yang masih aktif.'] },
+        nilai: nilaiForm,
+      };
+    }
+
+    const kueAda = await db.transaction(async (tx) => {
+      const [hasilUbah] = await tx
+        .update(kue)
+        .set({
+          namaKue: hasilValidasi.data.namaKue,
+          deskripsi: hasilValidasi.data.deskripsi ?? null,
+          beratGram: hasilValidasi.data.beratGram,
+          harga: String(hasilValidasi.data.harga),
+          statusAktif: hasilValidasi.data.statusAktif,
+        })
+        .where(eq(kue.idKue, idKue))
+        .returning({ idKue: kue.idKue });
+
+      if (!hasilUbah) return false;
+
+      await tx.delete(resepKue).where(eq(resepKue.idKue, idKue));
+      await tx.insert(resepKue).values(
+        hasilValidasi.data.resep.map((baris) => ({
+          idKue,
+          idBahan: baris.idBahan,
+          takaran: baris.takaran,
+        })),
+      );
+      return true;
+    });
+
+    if (!kueAda) {
+      return { berhasil: false, pesan: 'Kue tidak ditemukan.', nilai: nilaiForm };
+    }
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
+      nilai: nilaiForm,
+    };
+  }
+
+  revalidatePath('/admin/kue');
+  redirect('/admin/kue?pesan=diubah');
+}
+
+// [AI] prompt: "Tambahkan aksi hapus kue dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila kue sudah pernah dipesan sehingga ditolak oleh foreign key."
+//   Tugas 7 · Jiyad
+// FK detail_pesanan menolak penghapusan kue yang sudah pernah masuk pesanan.
+export async function hapusKue(idKue: number): Promise<HasilAksi> {
+  let dataKue: { namaKue: string } | undefined;
+  try {
+    [dataKue] = await db
+      .select({ namaKue: kue.namaKue })
+      .from(kue)
+      .where(eq(kue.idKue, idKue));
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
+    };
+  }
+
+  if (!dataKue) return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
+
+  try {
+    const terhapus = await db
+      .delete(kue)
+      .where(eq(kue.idKue, idKue))
+      .returning({ idKue: kue.idKue });
+
+    if (terhapus.length === 0) {
+      return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
+    }
+  } catch (e) {
+    const galatPg = ambilGalatPg(e);
+    if (galatPg?.kode === '23503' && galatPg.constraint === 'fk_detail_pesanan_kue') {
+      return {
+        berhasil: false,
+        pesan: `Kue ${dataKue.namaKue} sudah pernah dipesan sehingga tidak bisa dihapus. Gunakan tombol Nonaktifkan.`,
+      };
+    }
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
+    };
+  }
+
+  revalidatePath('/admin/kue');
+  return { berhasil: true, pesan: `${dataKue.namaKue} berhasil dihapus.` };
+}
+
+// [AI] prompt: "Tambahkan aksi hapus kue dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila kue sudah pernah dipesan sehingga ditolak oleh foreign key."
+//   Tugas 7 · Jiyad
+// Status mengatur apakah kue ditampilkan dalam katalog pemesanan.
+export async function ubahStatusKue(
+  idKue: number,
+  aktif: boolean,
+): Promise<HasilAksi> {
+  try {
+    const hasil = await db
+      .update(kue)
+      .set({ statusAktif: aktif })
+      .where(eq(kue.idKue, idKue))
+      .returning({ idKue: kue.idKue });
+
+    if (hasil.length === 0) {
+      return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
+    }
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
+    };
+  }
+
+  revalidatePath('/admin/kue');
+  return {
+    berhasil: true,
+    pesan: aktif ? 'Kue berhasil diaktifkan.' : 'Kue berhasil dinonaktifkan.',
+  };
+}
