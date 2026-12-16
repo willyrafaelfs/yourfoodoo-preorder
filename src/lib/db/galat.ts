@@ -28,7 +28,11 @@ export function ambilGalatPg(e: unknown): GalatPg | null {
     if (typeof k !== 'object' || k === null) continue;
     const g = k as { code?: unknown; constraint?: string; detail?: string };
     if (typeof g.code === 'string' && /^[0-9A-Z]{5}$/.test(g.code)) {
-      return { kode: g.code, constraint: g.constraint, detail: g.detail };
+      // [AI] prompt: "Iya" (menyetujui: ubah ambilGalatPg agar kode 23001 diperlakukan seperti 23503)
+      // FK dengan ON DELETE RESTRICT ditolak dengan kode 23001, bukan 23503. Keduanya berarti "data masih
+      // dirujuk", jadi disamakan agar pesan "Gunakan tombol Nonaktifkan" di setiap modul tetap muncul.
+      const kode = g.code === '23001' ? '23503' : g.code;
+      return { kode, constraint: g.constraint, detail: g.detail };
     }
   }
   return null;
