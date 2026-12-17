@@ -29,12 +29,77 @@ Mengganti versi mayor atau stack harus seizin dosen pengampu.
 
 Aturan commit, penamaan, dan komentar AI ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 
+<!-- [AI] prompt: "Tulis AGENTS.md, docs/POLA-CRUD.md, dan README.md yang menjadi aturan bersama agar keempat modul dibangun dengan pola, tampilan, dan konvensi yang sama." -->
+
+## Modul tahap 1 (Tugas 7)
+
+Setiap anggota membangun satu fitur kelola data (daftar, tambah, ubah, hapus) di atas fondasi bersama.
+
+| Modul tahap 1 | Halaman / rute | Penanggung jawab |
+| --- | --- | --- |
+| Kue & resep (W-11) | `/admin/kue`, `/admin/kue/baru`, `/admin/kue/[id]/ubah` | Muhammad Jiyad Al Islamy Putra Liony |
+| Stok & penyesuaian (W-21) | `/dapur/stok`, `/dapur/stok/penyesuaian/baru`, `/dapur/stok/penyesuaian/[id]/ubah` | Adelio Raihan Aryasatya |
+| Supplier (W-13) dan Bahan baku (W-12, kelola data) | `/admin/supplier`, `/admin/bahan` (masing-masing dengan `baru` dan `[id]/ubah`) | Gerry Robbie AG |
+| Pengeluaran operasional (W-16) | `/admin/pengeluaran`, `/admin/pengeluaran/baru`, `/admin/pengeluaran/[id]/ubah` | Willy Rafael F. Silalahi |
+
 ## Menjalankan secara lokal
 
-Kode aplikasi diinisialisasi pada Tugas 6. Setelah itu:
+Prasyarat: **Node.js 24 LTS** (lihat `.nvmrc`), **PostgreSQL 18** di laptop (atau branch Neon dev), dan **Git**.
 
-```bash
-cp .env.example .env.local   # isi nilai dari PJM Fase 3
-npm install
-npm run dev
-```
+1. Clone repo dan pasang dependensi:
+
+   ```bash
+   git clone git@github.com:willyrafaelfs/yourfoodoo-preorder.git
+   cd yourfoodoo-preorder
+   npm install
+   ```
+
+2. Buat database `yourfoodoo_dev`, lalu jalankan skrip Tugas 6 **berurutan** `00` sampai `04`
+   (pakai psql seperti di bawah, atau Query Tool pgAdmin dengan urutan yang sama):
+
+   ```bash
+   psql -U postgres -c "CREATE DATABASE yourfoodoo_dev"
+   psql -U postgres -d yourfoodoo_dev -f db/sql/00_reset.sql
+   psql -U postgres -d yourfoodoo_dev -f db/sql/01_akun_laporan.sql
+   psql -U postgres -d yourfoodoo_dev -f db/sql/02_inventori_pembelian.sql
+   psql -U postgres -d yourfoodoo_dev -f db/sql/03_katalog_pesanan.sql
+   psql -U postgres -d yourfoodoo_dev -f db/sql/04_pembayaran_produksi.sql
+   ```
+
+   `05_uji_integritas.sql` opsional, untuk menguji constraint.
+
+3. Salin contoh konfigurasi lalu isi `DATABASE_URL` dengan password PostgreSQL-mu sendiri.
+   File `.env.local` tidak pernah di-commit.
+
+   ```bash
+   cp .env.example .env.local
+   # DATABASE_URL=postgresql://postgres:PASSWORD@localhost:5432/yourfoodoo_dev
+   ```
+
+4. Jalankan aplikasi:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Buka <http://localhost:3000/admin>. Kartu **Cek koneksi basis data** harus menampilkan jumlah baris
+   ke-13 tabel (misalnya pengguna 9, kue 5, bahan_baku 14, riwayat_stok 95). Bila muncul
+   "Basis data tidak dapat dihubungi", periksa PostgreSQL dan `DATABASE_URL`.
+
+Perintah lain: `npm run lint`, `npm run build`, `npm run db:studio` (melihat isi tabel).
+Basis data hanya diubah lewat skrip `db/sql/`; drizzle-kit hanya dipakai untuk `pull`.
+
+## Struktur kode dan padanan MVC
+
+Next.js tidak memakai folder MVC, tetapi perannya tetap bisa dipetakan:
+
+| MVC | Di proyek ini |
+| --- | --- |
+| Route | folder `src/app/...` (nama folder = URL, misalnya `src/app/admin/pengeluaran/baru/page.tsx`) |
+| Controller | `src/modul/<modul>/actions.ts` (Server Actions untuk tambah, ubah, hapus) + Server Component `page.tsx` yang memanggil query |
+| Model | skema Drizzle `src/lib/db/skema/` + `src/modul/<modul>/queries.ts` |
+| View | komponen di `src/modul/<modul>/komponen/` dan JSX halaman, memakai komponen bersama di `src/components/umum/` |
+
+Folder bersama: `src/lib/db` (koneksi, skema per modul, penerjemah galat), `src/lib/util` (format rupiah,
+angka, tanggal WIB), `src/components/ui` (shadcn/ui), `src/components/umum`, dan `src/components/navigasi`.
+Perubahan pada folder bersama, layout, dan `package.json` dibicarakan dulu dengan tim.

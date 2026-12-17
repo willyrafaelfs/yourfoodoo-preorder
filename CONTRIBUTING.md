@@ -10,6 +10,14 @@ Ringkasan Bagian C dan D dokumen Tugas 5. Bila ada perbedaan, dokumen Tugas 5 ya
 4. Push, lalu buka pull request ke `dev`. Minta satu anggota lain mereviu.
 5. `dev` digabung ke `main` hanya saat demo atau rilis, oleh PJM fase berjalan.
 
+<!-- [AI] prompt: "Tulis AGENTS.md, docs/POLA-CRUD.md, dan README.md yang menjadi aturan bersama agar keempat modul dibangun dengan pola, tampilan, dan konvensi yang sama." -->
+Aturan tambahan Tugas 7:
+
+- Setiap anggota minimal **5 commit bermakna** di branch modulnya, tersebar di beberapa hari (bukan satu malam).
+  Satu commit = satu perubahan yang bisa dijelaskan, misalnya "feat: form tambah supplier dengan validasi Zod".
+- Agent AI **tidak boleh commit atau push atas inisiatif sendiri**. Setiap commit dilakukan atas nama anggota pemilik modul,
+  setelah ia menjalankan, memeriksa, dan memahami kodenya.
+
 ## Pesan commit
 
 Awalan wajib, deskripsi bahasa Indonesia:
@@ -45,18 +53,31 @@ Boleh membaca tabel mana pun. Menulis ke tabel milik anggota lain hanya lewat fu
 | Kebutuhan | Fungsi | Pemilik |
 | --- | --- | --- |
 | Ubah status pesanan | `ubahStatusPesanan(tx, idPesanan, statusBaru)` | Jiyad |
-| Tambah/kurangi stok | `catatMutasiStok(tx, idBahan, jumlah, jenis, sumber)` → `ubahStokBahan()` | Adelio, Gerry |
+| Ubah stok bahan (`bahan_baku.stok_saat_ini`) | `ubahStokBahan(tx, idBahan, selisih)` | Gerry |
+| Catat mutasi stok (`riwayat_stok`), memanggil `ubahStokBahan()` | `catatMutasiStok(tx, idBahan, jumlah, jenis, sumber)` dengan `sumber = { dicatatOleh, idPesanan?, idPembelian?, keterangan? }` | Adelio |
 | Kebutuhan bahan dari pesanan | `ambilKebutuhanBahan(tanggalMulai)` | Jiyad |
 | Sesi dan peran | `auth()`, `wajibPeran(peran)`, `ambilProfil(id)` | Willy |
+
+<!-- [AI] prompt: "Tulis AGENTS.md, docs/POLA-CRUD.md, dan README.md yang menjadi aturan bersama agar keempat modul dibangun dengan pola, tampilan, dan konvensi yang sama." -->
+`tx` adalah objek transaksi Drizzle (tipe `Transaksi` dari `@/lib/db`), sehingga perubahan stok ikut
+dibatalkan bila langkah lain dalam transaksi yang sama gagal. `selisih` dan `jumlah` bernilai positif untuk
+stok masuk dan negatif untuk stok keluar.
 
 ## Komentar kode bantuan AI (Buku Panduan Bab 8)
 
 Setiap blok kode atau SQL yang dibantu AI wajib diberi komentar prompt **tepat di atas bloknya**. Tanpa komentar, komponen terkait bernilai 0 untuk seluruh kelompok.
 
+<!-- [AI] prompt: "Tulis AGENTS.md, docs/POLA-CRUD.md, dan README.md yang menjadi aturan bersama agar keempat modul dibangun dengan pola, tampilan, dan konvensi yang sama." -->
+Mulai Tugas 7, kalimat prompt ditulis **persis** seperti yang diberikan ke AI, di dalam tanda kutip.
+Jangan meringkas atau mengubah kalimatnya. Satu prompt boleh menghasilkan banyak blok; setiap blok tetap diberi komentar yang sama.
+
 ```ts
-// [AI] prompt: buatkan Server Action yang mengunci baris kuota_harian lalu menyimpan pesanan bila slot masih ada
+// [AI] prompt: "Buatkan Server Action yang mengunci baris kuota_harian lalu menyimpan pesanan bila slot masih ada."
 export async function buatPesanan(data: DataCheckout) { … }
 ```
+
+File hasil generator (create-next-app, shadcn CLI, drizzle-kit pull) bukan tulisan AI: cukup satu baris di atas file,
+misalnya `// Dibuat oleh shadcn CLI (bukan AI).`. Bagian yang kemudian diubah dengan bantuan AI tetap diberi komentar `[AI]`.
 
 ```sql
 -- [AI] prompt: buatkan CREATE TABLE pesanan dengan CHECK status dan FK ke kuota_harian
