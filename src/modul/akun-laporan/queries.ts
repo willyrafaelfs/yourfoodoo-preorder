@@ -1,9 +1,9 @@
 import 'server-only';
-import { and, between, count, desc, eq, sum } from 'drizzle-orm';
+import { and, asc, between, count, desc, eq, inArray, sum } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { pengeluaranOperasional, pengguna } from '@/lib/db/skema';
 import { bulanIniWIB, rentangBulan } from '@/lib/util/waktu-wib';
-import { NILAI_KATEGORI_PENGELUARAN, type KategoriPengeluaran } from './validasi';
+import { NILAI_KATEGORI_PENGELUARAN, NILAI_PERAN_STAF, type KategoriPengeluaran, type PeranStafDikelola } from './validasi';
 
 // [AI] prompt: "Buat query pembaca pengeluaran operasional dengan filter bulan dan kategori beserta ringkasan jumlah dan totalnya, lalu halaman daftar di /admin/pengeluaran sesuai wireframe W-16."
 export type FilterPengeluaran = {
@@ -104,4 +104,28 @@ export async function ambilPengeluaranById(idPengeluaran: number) {
     .where(eq(pengeluaranOperasional.idPengeluaran, idPengeluaran));
 
   return baris;
+}
+
+// [AI] prompt: "Buat query dan halaman daftar akun staf di /admin/staf sesuai wireframe W-19 yang hanya menampilkan akun admin dan staf dapur dan hanya bisa dibuka admin."
+//   Tugas 8 · Willy
+// Setara SQL:
+//   SELECT id_pengguna, nama, email, peran, status_aktif, created_at
+//   FROM pengguna WHERE peran IN ('admin', 'staf_dapur') ORDER BY peran, nama;
+// Kolom dipilih satu per satu, bukan SELECT *, supaya password_hash tidak pernah keluar dari basis data.
+export async function ambilDaftarStaf() {
+  const daftar = await db
+    .select({
+      idPengguna: pengguna.idPengguna,
+      nama: pengguna.nama,
+      email: pengguna.email,
+      peran: pengguna.peran,
+      statusAktif: pengguna.statusAktif,
+      createdAt: pengguna.createdAt,
+    })
+    .from(pengguna)
+    .where(inArray(pengguna.peran, [...NILAI_PERAN_STAF]))
+    .orderBy(asc(pengguna.peran), asc(pengguna.nama)); // 'admin' mendahului 'staf_dapur' menurut abjad
+
+  // Kolom peran bertipe VARCHAR; isinya dijamin salah satu NILAI_PERAN_STAF oleh syarat WHERE di atas.
+  return daftar.map((akun) => ({ ...akun, peran: akun.peran as PeranStafDikelola }));
 }

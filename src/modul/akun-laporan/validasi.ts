@@ -88,3 +88,20 @@ export const skemaMasuk = z.object({
     .pipe(z.email({ error: 'Format email tidak valid, contoh: nama@yourfoodoo.id.' })),
   password: z.string().min(1, { error: 'Password wajib diisi.' }),
 });
+
+// [AI] prompt: "Buat query dan halaman daftar akun staf di /admin/staf sesuai wireframe W-19 yang hanya menampilkan akun admin dan staf dapur dan hanya bisa dibuka admin."
+//   Tugas 8 · Willy
+// Peran yang dikelola di halaman Akun staf (W-19). 'pelanggan' tidak termasuk: akunnya dibuat lewat login Google.
+export const NILAI_PERAN_STAF = ['admin', 'staf_dapur'] as const;
+
+// [AI] prompt: "Buat query dan halaman daftar akun staf di /admin/staf sesuai wireframe W-19 yang hanya menampilkan akun admin dan staf dapur dan hanya bisa dibuka admin."
+//   Tugas 8 · Willy
+export type PeranStafDikelola = (typeof NILAI_PERAN_STAF)[number];
+
+// [AI] prompt: "Buat query dan halaman daftar akun staf di /admin/staf sesuai wireframe W-19 yang hanya menampilkan akun admin dan staf dapur dan hanya bisa dibuka admin."
+//   Tugas 8 · Willy
+// Label yang dilihat admin di tabel dan form.
+export const LABEL_PERAN_STAF: Record<PeranStafDikelola, string> = {
+  admin: 'Admin',
+  staf_dapur: 'Staf dapur',
+};
