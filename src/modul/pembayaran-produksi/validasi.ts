@@ -210,3 +210,21 @@ export const skemaVerifikasi = z
     path: ['catatan'], // tanpa path, pesannya tidak muncul di bawah isian catatan
     error: 'Tulis alasan penolakan (minimal 5 karakter), misalnya nominal tidak sesuai mutasi.',
   });
+
+// [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
+//   Tugas 8 · Adelio
+// Sama dengan isi ck_bayar_status di basis data.
+export const NILAI_STATUS_VERIFIKASI = ['menunggu', 'diterima', 'ditolak', 'dikembalikan'] as const;
+
+// [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
+//   Tugas 8 · Adelio
+export type StatusVerifikasi = (typeof NILAI_STATUS_VERIFIKASI)[number];
+
+// [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
+//   Tugas 8 · Adelio
+export const LABEL_STATUS_VERIFIKASI: Record<StatusVerifikasi, string> = {
+  menunggu: 'Menunggu',
+  diterima: 'Diterima',
+  ditolak: 'Ditolak',
+  dikembalikan: 'Dikembalikan',
+};

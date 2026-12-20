@@ -1,8 +1,9 @@
 import 'server-only';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { db, type Transaksi } from '@/lib/db';
 import { bahanBaku, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
-import type { JenisPembayaran } from './validasi';
+import { NILAI_STATUS_VERIFIKASI, type JenisPembayaran, type StatusVerifikasi } from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
@@ -244,4 +245,60 @@ export async function ambilTagihanPesanan(kodePesanan: string, koneksi: typeof d
       adaLaporanMenunggu: daftarBayar.some((bayar) => bayar.statusVerifikasi === 'menunggu'),
     }),
   };
+}
+
+// [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
+//   Tugas 8 · Adelio
+export type FilterStatusVerifikasi = StatusVerifikasi | 'semua';
+
+// [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
+//   Tugas 8 · Adelio
+// Nilai dari URL bisa diketik siapa saja. Yang tidak dikenal kembali ke "menunggu", yaitu antrean kerja admin.
+export function tentukanFilterVerifikasi(statusDariUrl: string | string[] | undefined): FilterStatusVerifikasi {
+  const status = Array.isArray(statusDariUrl) ? statusDariUrl[0] : statusDariUrl;
+  if (status === 'semua') return 'semua';
+  return NILAI_STATUS_VERIFIKASI.find((nilai) => nilai === status) ?? 'menunggu';
+}
+
+// [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
+//   Tugas 8 · Adelio
+// Setara SQL:
+//   SELECT b.id_pembayaran, b.waktu_lapor, ps.kode_pesanan, pelanggan.nama, k.tanggal, ps.metode_terima,
+//          b.jenis, b.nominal, b.status_verifikasi, pemverifikasi.nama
+//   FROM pembayaran b
+//   JOIN pesanan ps ON b.id_pesanan = ps.id_pesanan
+//   JOIN kuota_harian k ON ps.id_kuota = k.id_kuota
+//   JOIN pengguna pelanggan ON ps.id_pelanggan = pelanggan.id_pengguna
+//   LEFT JOIN pengguna pemverifikasi ON b.diverifikasi_oleh = pemverifikasi.id_pengguna
+//   [WHERE b.status_verifikasi = $1] ORDER BY b.waktu_lapor;
+export async function ambilDaftarPembayaran(status: FilterStatusVerifikasi) {
+  // Tabel pengguna dipakai dua kali dengan arti berbeda, jadi masing-masing diberi nama sendiri.
+  const pelanggan = alias(pengguna, 'pelanggan');
+  const pemverifikasi = alias(pengguna, 'pemverifikasi');
+
+  return db
+    .select({
+      idPembayaran: pembayaran.idPembayaran,
+      waktuLapor: pembayaran.waktuLapor,
+      kodePesanan: pesanan.kodePesanan,
+      namaPelanggan: pelanggan.nama,
+      tanggal: kuotaHarian.tanggal,
+      metodeTerima: pesanan.metodeTerima,
+      jenis: pembayaran.jenis,
+      nominal: pembayaran.nominal,
+      statusVerifikasi: pembayaran.statusVerifikasi,
+      namaPemverifikasi: pemverifikasi.nama,
+    })
+    .from(pembayaran)
+    .innerJoin(pesanan, eq(pembayaran.idPesanan, pesanan.idPesanan))
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .innerJoin(pelanggan, eq(pesanan.idPelanggan, pelanggan.idPengguna))
+    // LEFT JOIN: laporan yang masih menunggu belum punya pemverifikasi, tetapi tetap harus tampil.
+    .leftJoin(pemverifikasi, eq(pembayaran.diverifikasiOleh, pemverifikasi.idPengguna))
+    .where(status === 'semua' ? undefined : eq(pembayaran.statusVerifikasi, status))
+    .orderBy(
+      // Antrean: yang melapor lebih dulu dilayani lebih dulu. Daftar lain adalah riwayat: terbaru di atas.
+      status === 'menunggu' ? asc(pembayaran.waktuLapor) : desc(pembayaran.waktuLapor),
+      desc(pembayaran.idPembayaran),
+    );
 }
