@@ -1,14 +1,30 @@
 'use server';
 
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { db } from '@/lib/db';
-import { ambilGalatPg, terjemahkanGalatDb } from '@/lib/db/galat';
-import { bahanBaku, supplier } from '@/lib/db/skema';
+import { ambilPenggunaSementara } from '@/lib/auth';
+import { db, type Transaksi } from '@/lib/db';
+import { ambilGalatPg, GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
+import {
+  bahanBaku,
+  detailPembelian,
+  pembelianBahan,
+  riwayatStok,
+  supplier,
+} from '@/lib/db/skema';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
-import { skemaBahan, skemaSupplier, ubahKeId } from './validasi';
+import { buatNomorPoBerikutnya, simpanDenganNomorPo } from './nomor';
+import { ubahStokBahan } from './stok';
+import {
+  type DataFormPo,
+  skemaBahan,
+  skemaFormPo,
+  skemaSupplier,
+  skemaTerimaPo,
+  ubahKeId,
+} from './validasi';
 
 // [AI] prompt: "Buat form tambah dan ubah supplier di /admin/supplier/baru dan /admin/supplier/[id]/ubah dengan validasi di browser, serta Server Action tambahSupplier dan ubahSupplier."
 // Tugas 7 · Gerry
@@ -364,4 +380,469 @@ export async function ubahStatusBahan(
   revalidatePath('/admin/bahan');
   revalidatePath('/admin/supplier');
   redirect('/admin/bahan?pesan=status');
+}
+
+// ============================================================================
+// Tugas 8 — Modul Pembelian Bahan (W-14) dan Penerimaan PO (W-15) + B.3
+// ============================================================================
+
+export type InputBarisPoMentah = {
+  idBahan: string;
+  qtyDipesan: string;
+  hargaSatuan: string;
+};
+
+export type InputFormPoMentah = {
+  idSupplier: string;
+  tanggal: string;
+  caraTerima: string;
+  catatan: string;
+  items: InputBarisPoMentah[];
+};
+
+const PESAN_CONSTRAINT_PO = {
+  uq_pembelian_nomor: 'Nomor PO bentrok. Silakan coba simpan lagi.',
+  uq_detail_pembelian: 'Satu bahan hanya boleh dipilih satu kali dalam satu PO.',
+  ck_pembelian_cara_terima: 'Pilih cara terima (ambil atau kirim).',
+  ck_detail_beli_dipesan: 'Jumlah dipesan harus lebih dari 0.',
+  ck_detail_beli_harga: 'Harga satuan tidak boleh negatif.',
+  fk_pembelian_supplier: 'Pilih supplier yang masih aktif.',
+  fk_detail_beli_bahan: 'Pilih bahan baku yang masih aktif.',
+};
+
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
+function normalisasiInputFormPo(input: unknown): InputFormPoMentah {
+  const data =
+    typeof input === 'object' && input !== null
+      ? (input as Record<string, unknown>)
+      : {};
+  const ambilTeks = (nilai: unknown) =>
+    typeof nilai === 'string' ? nilai : nilai == null ? '' : String(nilai);
+  const items = Array.isArray(data.items) ? data.items.slice(0, 21) : [];
+
+  return {
+    idSupplier: ambilTeks(data.idSupplier),
+    tanggal: ambilTeks(data.tanggal),
+    caraTerima: ambilTeks(data.caraTerima),
+    catatan: ambilTeks(data.catatan),
+    items: items.map((item) => {
+      const baris =
+        typeof item === 'object' && item !== null
+          ? (item as Record<string, unknown>)
+          : {};
+      return {
+        idBahan: ambilTeks(baris.idBahan),
+        qtyDipesan: ambilTeks(baris.qtyDipesan),
+        hargaSatuan: ambilTeks(baris.hargaSatuan),
+      };
+    }),
+  };
+}
+
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
+// Validasi server lengkap (B.3): struktur Zod + keberadaan & status aktif di DB + duplikasi bahan.
+async function validasiFormPoServer(
+  mentah: InputFormPoMentah,
+): Promise<{ data?: DataFormPo; galat?: Record<string, string[]>; pesan?: string }> {
+  const galat: Record<string, string[]> = {};
+  const hasil = skemaFormPo.safeParse(mentah);
+
+  if (!hasil.success) {
+    for (const issue of hasil.error.issues) {
+      const kunci = issue.path.join('.');
+      if (kunci) {
+        galat[kunci] = galat[kunci] ?? [];
+        galat[kunci].push(issue.message);
+      }
+    }
+  }
+
+  // Periksa keberadaan & status aktif supplier di basis data
+  const idSup = ubahKeId(mentah.idSupplier);
+  if (idSup !== null) {
+    const [sup] = await db
+      .select({ idSupplier: supplier.idSupplier })
+      .from(supplier)
+      .where(and(eq(supplier.idSupplier, idSup), eq(supplier.statusAktif, true)))
+      .limit(1);
+    if (!sup) {
+      galat.idSupplier = ['Pilih supplier yang masih aktif.'];
+    }
+  } else if (!galat.idSupplier) {
+    galat.idSupplier = ['Pilih supplier yang masih aktif.'];
+  }
+
+  // Periksa keberadaan, status aktif, dan duplikasi tiap baris bahan
+  const daftarIdBahan = mentah.items
+    .map((item) => ubahKeId(item.idBahan))
+    .filter((id): id is number => id !== null);
+
+  const petaBahanAktif = new Map<number, string>();
+  if (daftarIdBahan.length > 0) {
+    const barisBahan = await db
+      .select({ idBahan: bahanBaku.idBahan, namaBahan: bahanBaku.namaBahan })
+      .from(bahanBaku)
+      .where(
+        and(inArray(bahanBaku.idBahan, daftarIdBahan), eq(bahanBaku.statusAktif, true)),
+      );
+    for (const b of barisBahan) {
+      petaBahanAktif.set(b.idBahan, b.namaBahan);
+    }
+  }
+
+  const bahanSudahDipilih = new Set<number>();
+  for (let i = 0; i < mentah.items.length; i++) {
+    const baris = mentah.items[i];
+    const idBahan = ubahKeId(baris.idBahan);
+    const namaBahan = idBahan ? petaBahanAktif.get(idBahan) : undefined;
+    const labelBaris = namaBahan ?? `baris ${i + 1}`;
+
+    if (!idBahan || !namaBahan) {
+      galat[`items.${i}.idBahan`] = [`Pilih bahan aktif pada baris ${i + 1}.`];
+    } else if (bahanSudahDipilih.has(idBahan)) {
+      galat[`items.${i}.idBahan`] = [`${namaBahan} dipilih dua kali.`];
+    } else {
+      bahanSudahDipilih.add(idBahan);
+    }
+
+    if (galat[`items.${i}.qtyDipesan`]) {
+      galat[`items.${i}.qtyDipesan`] = [
+        `Jumlah ${labelBaris} harus lebih dari 0 sampai 99.999.`,
+      ];
+    }
+    if (galat[`items.${i}.hargaSatuan`]) {
+      galat[`items.${i}.hargaSatuan`] = [
+        `Harga satuan ${labelBaris} harus 0 sampai 100.000.000.`,
+      ];
+    }
+  }
+
+  if (Object.keys(galat).length > 0 || !hasil.success) {
+    return {
+      galat,
+      pesan: 'Periksa kembali isian form PO yang ditandai.',
+    };
+  }
+
+  return { data: hasil.data };
+}
+
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
+export async function tambahPO(input: unknown): Promise<HasilAksi> {
+  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  const mentah = normalisasiInputFormPo(input);
+  const valid = await validasiFormPoServer(mentah);
+  if (!valid.data) {
+    return {
+      berhasil: false,
+      pesan: valid.pesan,
+      galat: valid.galat,
+    };
+  }
+
+  let nomorBaru = '';
+  try {
+    const admin = await ambilPenggunaSementara('admin');
+    const data = valid.data;
+
+    nomorBaru = await simpanDenganNomorPo(async () =>
+      db.transaction(async (tx) => {
+        const nomor = await buatNomorPoBerikutnya(tx, data.tanggal);
+        const [po] = await tx
+          .insert(pembelianBahan)
+          .values({
+            nomor,
+            jenis: 'po',
+            idSupplier: data.idSupplier,
+            dicatatOleh: admin.idPengguna,
+            tanggal: data.tanggal,
+            caraTerima: data.caraTerima,
+            status: 'dipesan',
+            catatan: data.catatan,
+          })
+          .returning({ idPembelian: pembelianBahan.idPembelian });
+
+        await tx.insert(detailPembelian).values(
+          data.items.map((item) => ({
+            idPembelian: po.idPembelian,
+            idBahan: item.idBahan,
+            qtyDipesan: item.qtyDipesan.toFixed(3),
+            hargaSatuan: item.hargaSatuan.toFixed(2),
+          })),
+        );
+        return nomor;
+      }),
+    );
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT_PO),
+    };
+  }
+
+  revalidatePath('/admin/pembelian');
+  redirect(`/admin/pembelian/${nomorBaru}?pesan=ditambah`);
+}
+
+// [AI] prompt: "Buat halaman detail PO /admin/pembelian/[nomor], form ubah PO, dan aksi hapus PO yang hanya berlaku untuk status dipesan, masing-masing dalam transaksi dengan penguncian baris."
+//   Tugas 8 · Gerry
+export async function ubahPO(
+  nomor: string,
+  input: unknown,
+): Promise<HasilAksi> {
+  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  const mentah = normalisasiInputFormPo(input);
+  const valid = await validasiFormPoServer(mentah);
+  if (!valid.data) {
+    return {
+      berhasil: false,
+      pesan: valid.pesan,
+      galat: valid.galat,
+    };
+  }
+
+  try {
+    const data = valid.data;
+    await db.transaction(async (tx) => {
+      const [po] = await tx
+        .select()
+        .from(pembelianBahan)
+        .where(eq(pembelianBahan.nomor, nomor))
+        .for('update');
+
+      if (!po) {
+        throw new GalatAplikasi('PO_TIDAK_ADA', 'Data PO tidak ditemukan.');
+      }
+      if (po.jenis !== 'po' || po.status !== 'dipesan') {
+        throw new GalatAplikasi(
+          'STATUS_TIDAK_SAH',
+          `PO ${po.nomor} sudah berstatus "${po.status}" dan tidak dapat diubah.`,
+        );
+      }
+
+      await tx
+        .update(pembelianBahan)
+        .set({
+          idSupplier: data.idSupplier,
+          tanggal: data.tanggal,
+          caraTerima: data.caraTerima,
+          catatan: data.catatan,
+        })
+        .where(eq(pembelianBahan.idPembelian, po.idPembelian));
+
+      await tx
+        .delete(detailPembelian)
+        .where(eq(detailPembelian.idPembelian, po.idPembelian));
+
+      await tx.insert(detailPembelian).values(
+        data.items.map((item) => ({
+          idPembelian: po.idPembelian,
+          idBahan: item.idBahan,
+          qtyDipesan: item.qtyDipesan.toFixed(3),
+          hargaSatuan: item.hargaSatuan.toFixed(2),
+        })),
+      );
+    });
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT_PO),
+    };
+  }
+
+  revalidatePath('/admin/pembelian');
+  revalidatePath(`/admin/pembelian/${nomor}`);
+  redirect(`/admin/pembelian/${nomor}?pesan=diubah`);
+}
+
+// [AI] prompt: "Buat halaman detail PO /admin/pembelian/[nomor], form ubah PO, dan aksi hapus PO yang hanya berlaku untuk status dipesan, masing-masing dalam transaksi dengan penguncian baris."
+//   Tugas 8 · Gerry
+export async function hapusPO(nomor: string): Promise<HasilAksi> {
+  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  try {
+    await db.transaction(async (tx) => {
+      const [po] = await tx
+        .select()
+        .from(pembelianBahan)
+        .where(eq(pembelianBahan.nomor, nomor))
+        .for('update');
+
+      if (!po) {
+        throw new GalatAplikasi('PO_TIDAK_ADA', 'Data PO tidak ditemukan.');
+      }
+      if (po.status === 'diterima') {
+        throw new GalatAplikasi(
+          'PO_SUDAH_DITERIMA',
+          'PO yang sudah diterima tidak bisa dihapus karena sudah menambah stok.',
+        );
+      }
+      if (po.status !== 'dipesan') {
+        throw new GalatAplikasi(
+          'STATUS_TIDAK_SAH',
+          `PO ${po.nomor} sudah berstatus "${po.status}" dan tidak dapat dihapus.`,
+        );
+      }
+
+      // detail_pembelian ikut terhapus lewat ON DELETE CASCADE
+      await tx
+        .delete(pembelianBahan)
+        .where(eq(pembelianBahan.idPembelian, po.idPembelian));
+    });
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT_PO),
+    };
+  }
+
+  revalidatePath('/admin/pembelian');
+  return { berhasil: true, pesan: `PO ${nomor} berhasil dihapus.` };
+}
+
+// TODO (setelah PR Adelio masuk ke dev): ganti dengan catatMutasiStok() dari '@/modul/pembayaran-produksi/stok'.
+async function catatMutasiMasukSementara(
+  tx: Transaksi,
+  idBahan: number,
+  jumlah: string,
+  idPembelian: number,
+  dicatatOleh: number,
+) {
+  const stokSesudah = await ubahStokBahan(tx, idBahan, jumlah);
+  await tx.insert(riwayatStok).values({
+    idBahan,
+    jenis: 'masuk_pembelian',
+    jumlah,
+    stokSesudah,
+    idPembelian,
+    dicatatOleh,
+    keterangan: null,
+  });
+}
+
+// [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
+//   Tugas 8 · Gerry
+export async function terimaPO(
+  nomor: string,
+  input: unknown,
+): Promise<HasilAksi> {
+  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  const hasil = skemaTerimaPo.safeParse(input);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: hasil.error.issues[0]?.message ?? 'Periksa kembali isian penerimaan PO.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+    };
+  }
+
+  try {
+    const admin = await ambilPenggunaSementara('admin');
+    const { tanggalDiterima, ongkirSupplier, items } = hasil.data;
+
+    await db.transaction(async (tx) => {
+      const [po] = await tx
+        .select()
+        .from(pembelianBahan)
+        .where(eq(pembelianBahan.nomor, nomor))
+        .for('update');
+
+      if (!po) {
+        throw new GalatAplikasi('PO_TIDAK_ADA', 'Data PO tidak ditemukan.');
+      }
+      if (po.jenis !== 'po' || po.status !== 'dipesan') {
+        throw new GalatAplikasi(
+          'STATUS_TIDAK_SAH',
+          `PO ${po.nomor} sudah berstatus "${po.status}" dan tidak dapat diterima lagi.`,
+        );
+      }
+      if (tanggalDiterima < po.tanggal) {
+        throw new GalatAplikasi(
+          'TANGGAL_TERIMA_TIDAK_SAH',
+          `Tanggal diterima tidak boleh sebelum tanggal PO (${po.tanggal}).`,
+        );
+      }
+
+      // [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
+      //   Tugas 8 · Gerry
+      const detailPo = await tx
+        .select({
+          idDetailPembelian: detailPembelian.idDetailPembelian,
+          idBahan: detailPembelian.idBahan,
+        })
+        .from(detailPembelian)
+        .where(eq(detailPembelian.idPembelian, po.idPembelian));
+      const detailPoById = new Map(
+        detailPo.map((baris) => [baris.idDetailPembelian, baris.idBahan]),
+      );
+      const idDetailDikirim = new Set(items.map((item) => item.idDetailPembelian));
+      if (
+        items.length !== detailPo.length ||
+        idDetailDikirim.size !== detailPo.length ||
+        items.some((item) => detailPoById.get(item.idDetailPembelian) !== item.idBahan)
+      ) {
+        throw new GalatAplikasi(
+          'DETAIL_TIDAK_SAH',
+          'Daftar bahan penerimaan tidak sesuai dengan detail PO.',
+        );
+      }
+
+      let subtotal = 0;
+      for (const item of items) {
+        const qtyStr = item.qtyDiterima.toFixed(3);
+        const hargaStr = item.hargaSatuan.toFixed(2);
+        subtotal += item.qtyDiterima * item.hargaSatuan;
+
+        await tx
+          .update(detailPembelian)
+          .set({ qtyDiterima: qtyStr, hargaSatuan: hargaStr })
+          .where(
+            and(
+              eq(detailPembelian.idDetailPembelian, item.idDetailPembelian),
+              eq(detailPembelian.idPembelian, po.idPembelian),
+            ),
+          );
+
+        if (item.qtyDiterima > 0) {
+          await catatMutasiMasukSementara(
+            tx,
+            item.idBahan,
+            qtyStr,
+            po.idPembelian,
+            admin.idPengguna,
+          );
+          await tx
+            .update(bahanBaku)
+            .set({ hargaSatuanTerakhir: hargaStr })
+            .where(eq(bahanBaku.idBahan, item.idBahan));
+        }
+      }
+
+      const totalBiaya = (subtotal + ongkirSupplier).toFixed(2);
+      await tx
+        .update(pembelianBahan)
+        .set({
+          status: 'diterima',
+          tanggalDiterima,
+          ongkirSupplier: ongkirSupplier.toFixed(2),
+          totalBiaya,
+        })
+        .where(eq(pembelianBahan.idPembelian, po.idPembelian));
+    });
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT_PO),
+    };
+  }
+
+  revalidatePath('/admin/bahan');
+  revalidatePath('/admin/pembelian');
+  revalidatePath(`/admin/pembelian/${nomor}`);
+  return {
+    berhasil: true,
+    pesan: 'Penerimaan PO berhasil dikonfirmasi dan stok bahan telah bertambah.',
+  };
 }
