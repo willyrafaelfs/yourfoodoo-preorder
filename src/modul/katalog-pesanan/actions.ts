@@ -1,17 +1,19 @@
 'use server';
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 import { wajibPeran } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { bahanBaku, kue, resepKue } from '@/lib/db/skema';
+import { bahanBaku, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
 import {
   ambilGalatPg,
   terjemahkanGalatDb,
 } from '@/lib/db/galat';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
-import { skemaKue, type DataKue } from './validasi';
+import { formatTanggal } from '@/lib/util/waktu-wib';
+import { skemaKue, skemaKuota, skemaUbahKuotaTetap, type DataKue } from './validasi';
 
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
 //   Tugas 7 · Jiyad
@@ -316,5 +318,306 @@ export async function ubahStatusKue(
   return {
     berhasil: true,
     pesan: aktif ? 'Kue berhasil diaktifkan.' : 'Kue berhasil dinonaktifkan.',
+  };
+}
+
+// [AI] prompt: "Buat form tambah dan ubah kuota harian dengan validasi server lengkap, pengecekan tanggal ganda, dan larangan kapasitas di bawah jumlah pesanan yang sudah terisi."
+//   Tugas 8 · Jiyad
+function buatPesanConstraintKuota(tanggal?: string) {
+  return {
+    uq_kuota_tanggal: tanggal
+      ? `Kuota untuk ${formatTanggal(tanggal)} sudah ada.`
+      : 'Kuota untuk tanggal tersebut sudah ada.',
+    ck_kuota_kapasitas: 'Kapasitas harus 0 sampai 100.',
+  };
+}
+
+// [AI] prompt: "Buat form tambah dan ubah kuota harian dengan validasi server lengkap, pengecekan tanggal ganda, dan larangan kapasitas di bawah jumlah pesanan yang sudah terisi."
+//   Tugas 8 · Jiyad
+function bacaFormKuota(formData: FormData): Record<string, string> {
+  return {
+    tanggal: String(formData.get('tanggal') ?? ''),
+    kapasitas: String(formData.get('kapasitas') ?? ''),
+    keterangan: String(formData.get('keterangan') ?? ''),
+  };
+}
+
+// [AI] prompt: "Buat form tambah dan ubah kuota harian dengan validasi server lengkap, pengecekan tanggal ganda, dan larangan kapasitas di bawah jumlah pesanan yang sudah terisi."
+//   Tugas 8 · Jiyad
+export async function tambahKuota(
+  _state: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
+  const nilai = bacaFormKuota(formData);
+  const hasil = skemaKuota.safeParse(nilai);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai,
+    };
+  }
+
+  try {
+    const [sudahAda] = await db
+      .select({ idKuota: kuotaHarian.idKuota })
+      .from(kuotaHarian)
+      .where(eq(kuotaHarian.tanggal, hasil.data.tanggal))
+      .limit(1);
+
+    if (sudahAda) {
+      return {
+        berhasil: false,
+        pesan: 'Periksa kembali isian yang ditandai.',
+        galat: {
+          tanggal: [`Kuota untuk ${formatTanggal(hasil.data.tanggal)} sudah ada.`],
+        },
+        nilai,
+      };
+    }
+
+    await db.insert(kuotaHarian).values({
+      tanggal: hasil.data.tanggal,
+      kapasitas: hasil.data.kapasitas,
+      keterangan: hasil.data.keterangan,
+    });
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, buatPesanConstraintKuota(hasil.data.tanggal)),
+      nilai,
+    };
+  }
+
+  const bulan = hasil.data.tanggal.slice(0, 7);
+  revalidatePath('/admin/kuota');
+  redirect(`/admin/kuota?bulan=${bulan}&pesan=ditambah`);
+}
+
+// [AI] prompt: "Buat form tambah dan ubah kuota harian dengan validasi server lengkap, pengecekan tanggal ganda, dan larangan kapasitas di bawah jumlah pesanan yang sudah terisi."
+//   Tugas 8 · Jiyad
+// Pemeriksaan kapasitas minimum, penguncian tanggal, dan update dijalankan dalam satu transaksi
+// dengan kunci baris kuota agar aman dari perubahan bersamaan.
+export async function ubahKuota(
+  idKuota: number,
+  _state: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
+  const nilai = bacaFormKuota(formData);
+  const tanggalIsian = nilai.tanggal.trim();
+  let bulanHasil = '';
+
+  try {
+    const hasilTransaksi = await db.transaction(async (tx) => {
+      const [kuotaLama] = await tx
+        .select({
+          idKuota: kuotaHarian.idKuota,
+          tanggal: kuotaHarian.tanggal,
+        })
+        .from(kuotaHarian)
+        .where(eq(kuotaHarian.idKuota, idKuota))
+        .for('update');
+
+      if (!kuotaLama) {
+        return {
+          gagal: {
+            berhasil: false,
+            pesan: 'Kuota tidak ditemukan. Mungkin sudah dihapus.',
+            nilai,
+          } satisfies HasilAksi,
+        };
+      }
+
+      const [hitungan] = await tx
+        .select({
+          jumlahPesanan: count(pesanan.idPesanan),
+          terisi: sql<number>`count(*) filter (where ${pesanan.statusPesanan} <> 'dibatalkan' and (${pesanan.statusPesanan} <> 'menunggu_pembayaran' or ${pesanan.batasBayar} > now()))::int`,
+        })
+        .from(pesanan)
+        .where(eq(pesanan.idKuota, idKuota));
+
+      const jumlahPesanan = Number(hitungan?.jumlahPesanan ?? 0);
+      const terisi = Number(hitungan?.terisi ?? 0);
+      const tanggalTerkunci = jumlahPesanan > 0;
+
+      if (tanggalTerkunci && tanggalIsian !== kuotaLama.tanggal) {
+        return {
+          gagal: {
+            berhasil: false,
+            pesan: 'Periksa kembali isian yang ditandai.',
+            galat: {
+              tanggal: ['Tanggal tidak bisa diubah karena sudah ada pesanan.'],
+            },
+            nilai: { ...nilai, tanggal: kuotaLama.tanggal },
+          } satisfies HasilAksi,
+        };
+      }
+
+      const tanggalTetap = tanggalTerkunci || tanggalIsian === kuotaLama.tanggal;
+      let tanggalBaru = kuotaLama.tanggal;
+      let kapasitasBaru: number;
+      let keteranganBaru: string | null;
+
+      if (tanggalTetap) {
+        const hasil = skemaUbahKuotaTetap.safeParse({
+          kapasitas: nilai.kapasitas,
+          keterangan: nilai.keterangan,
+        });
+        if (!hasil.success) {
+          return {
+            gagal: {
+              berhasil: false,
+              pesan: 'Periksa kembali isian yang ditandai.',
+              galat: z.flattenError(hasil.error).fieldErrors,
+              nilai: { ...nilai, tanggal: kuotaLama.tanggal },
+            } satisfies HasilAksi,
+          };
+        }
+        kapasitasBaru = hasil.data.kapasitas;
+        keteranganBaru = hasil.data.keterangan;
+      } else {
+        const hasil = skemaKuota.safeParse(nilai);
+        if (!hasil.success) {
+          return {
+            gagal: {
+              berhasil: false,
+              pesan: 'Periksa kembali isian yang ditandai.',
+              galat: z.flattenError(hasil.error).fieldErrors,
+              nilai,
+            } satisfies HasilAksi,
+          };
+        }
+        tanggalBaru = hasil.data.tanggal;
+        kapasitasBaru = hasil.data.kapasitas;
+        keteranganBaru = hasil.data.keterangan;
+
+        const [duplikat] = await tx
+          .select({ idKuota: kuotaHarian.idKuota })
+          .from(kuotaHarian)
+          .where(
+            and(
+              eq(kuotaHarian.tanggal, tanggalBaru),
+              ne(kuotaHarian.idKuota, idKuota),
+            ),
+          )
+          .limit(1);
+
+        if (duplikat) {
+          return {
+            gagal: {
+              berhasil: false,
+              pesan: 'Periksa kembali isian yang ditandai.',
+              galat: {
+                tanggal: [`Kuota untuk ${formatTanggal(tanggalBaru)} sudah ada.`],
+              },
+              nilai,
+            } satisfies HasilAksi,
+          };
+        }
+      }
+
+      if (kapasitasBaru < terisi) {
+        return {
+          gagal: {
+            berhasil: false,
+            pesan: 'Periksa kembali isian yang ditandai.',
+            galat: {
+              kapasitas: [
+                `Kapasitas minimal ${terisi} karena sudah ada ${terisi} pesanan.`,
+              ],
+            },
+            nilai: tanggalTerkunci
+              ? { ...nilai, tanggal: kuotaLama.tanggal }
+              : nilai,
+          } satisfies HasilAksi,
+        };
+      }
+
+      await tx
+        .update(kuotaHarian)
+        .set({
+          tanggal: tanggalBaru,
+          kapasitas: kapasitasBaru,
+          keterangan: keteranganBaru,
+        })
+        .where(eq(kuotaHarian.idKuota, idKuota));
+
+      return { bulan: tanggalBaru.slice(0, 7) };
+    });
+
+    if ('gagal' in hasilTransaksi && hasilTransaksi.gagal) {
+      return hasilTransaksi.gagal;
+    }
+    bulanHasil = hasilTransaksi.bulan ?? '';
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, buatPesanConstraintKuota(tanggalIsian)),
+      nilai,
+    };
+  }
+
+  revalidatePath('/admin/kuota');
+  redirect(`/admin/kuota?bulan=${bulanHasil}&pesan=diubah`);
+}
+
+// [AI] prompt: "Tambahkan aksi hapus kuota harian dengan konfirmasi dan pesan yang jelas bila tanggal itu sudah punya pesanan."
+//   Tugas 8 · Jiyad
+// FK fk_pesanan_kuota (ON DELETE RESTRICT) menolak penghapusan tanggal yang sudah punya pesanan.
+// ambilGalatPg() menyamakan kode PostgreSQL 23001 (RESTRICT) menjadi 23503.
+export async function hapusKuota(idKuota: number): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
+  let dataKuota: { tanggal: string } | undefined;
+  try {
+    [dataKuota] = await db
+      .select({ tanggal: kuotaHarian.tanggal })
+      .from(kuotaHarian)
+      .where(eq(kuotaHarian.idKuota, idKuota))
+      .limit(1);
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e),
+    };
+  }
+
+  if (!dataKuota) {
+    return { berhasil: false, pesan: 'Kuota tidak ditemukan. Mungkin sudah dihapus.' };
+  }
+
+  try {
+    const terhapus = await db
+      .delete(kuotaHarian)
+      .where(eq(kuotaHarian.idKuota, idKuota))
+      .returning({ idKuota: kuotaHarian.idKuota });
+
+    if (terhapus.length === 0) {
+      return { berhasil: false, pesan: 'Kuota tidak ditemukan. Mungkin sudah dihapus.' };
+    }
+  } catch (e) {
+    const galatPg = ambilGalatPg(e);
+    if (galatPg?.kode === '23503' && galatPg.constraint === 'fk_pesanan_kuota') {
+      return {
+        berhasil: false,
+        pesan:
+          'Sudah ada pesanan untuk tanggal ini. Ubah kapasitas menjadi 0 untuk menutup tanggal.',
+      };
+    }
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e),
+    };
+  }
+
+  revalidatePath('/admin/kuota');
+  return {
+    berhasil: true,
+    pesan: `Kuota ${formatTanggal(dataKuota.tanggal)} berhasil dihapus.`,
   };
 }

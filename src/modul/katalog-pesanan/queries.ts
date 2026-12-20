@@ -1,6 +1,7 @@
-import { asc, count, eq } from 'drizzle-orm';
+import { and, asc, between, count, eq, gt, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bahanBaku, kue, resepKue } from '@/lib/db/skema';
+import { bahanBaku, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
+import { bulanIniWIB, rentangBulan } from '@/lib/util/waktu-wib';
 
 // [AI] prompt: "Buat query pembaca data kue dan halaman daftar kue di /admin/kue sesuai wireframe W-11 yang menampilkan data langsung dari basis data."
 //   Tugas 7 · Jiyad
@@ -84,4 +85,89 @@ export async function ambilBahanAktifUntukResep() {
     .from(bahanBaku)
     .where(eq(bahanBaku.statusAktif, true))
     .orderBy(asc(bahanBaku.namaBahan));
+}
+
+// [AI] prompt: "Buat query daftar kuota harian dengan jumlah terisi dan sisa yang dihitung dari pesanan aktif, lalu halaman /admin/kuota sesuai wireframe W-10 dengan filter bulan."
+//   Tugas 8 · Jiyad
+// [AI] prompt: "belum aku merge sekarang yang jiyad masih kurang yang mana saja biar kita kerjakan saja" (memperbaiki: tahun 0000 di URL menghasilkan galat 500)
+//   Tugas 8 · Willy
+// Tahun tidak boleh diawali 0, karena PostgreSQL menolak tanggal dengan tahun 0.
+const POLA_BULAN = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
+
+// [AI] prompt: "Buat query daftar kuota harian dengan jumlah terisi dan sisa yang dihitung dari pesanan aktif, lalu halaman /admin/kuota sesuai wireframe W-10 dengan filter bulan."
+//   Tugas 8 · Jiyad
+// Fallback ke bulan ini WIB bila query ?bulan= kosong atau tidak berformat YYYY-MM.
+export function tentukanBulanKuota(bulanParam?: string | string[]): string {
+  const teks = Array.isArray(bulanParam) ? bulanParam[0] : bulanParam;
+  if (teks && POLA_BULAN.test(teks)) return teks;
+  return bulanIniWIB();
+}
+
+// [AI] prompt: "Buat query daftar kuota harian dengan jumlah terisi dan sisa yang dihitung dari pesanan aktif, lalu halaman /admin/kuota sesuai wireframe W-10 dengan filter bulan."
+//   Tugas 8 · Jiyad
+// Syarat pesanan aktif diletakkan di kondisi ON milik LEFT JOIN agar tanggal kuota tanpa pesanan
+// aktif tetap muncul dengan nilai terisi = 0.
+export async function ambilDaftarKuota(bulan: string) {
+  const { awal, akhir } = rentangBulan(bulan);
+
+  const baris = await db
+    .select({
+      idKuota: kuotaHarian.idKuota,
+      tanggal: kuotaHarian.tanggal,
+      kapasitas: kuotaHarian.kapasitas,
+      keterangan: kuotaHarian.keterangan,
+      terisi: count(pesanan.idPesanan),
+    })
+    .from(kuotaHarian)
+    .leftJoin(
+      pesanan,
+      and(
+        eq(pesanan.idKuota, kuotaHarian.idKuota),
+        ne(pesanan.statusPesanan, 'dibatalkan'),
+        or(
+          ne(pesanan.statusPesanan, 'menunggu_pembayaran'),
+          gt(pesanan.batasBayar, sql`now()`),
+        ),
+      ),
+    )
+    .where(between(kuotaHarian.tanggal, awal, akhir))
+    .groupBy(kuotaHarian.idKuota)
+    .orderBy(asc(kuotaHarian.tanggal));
+
+  return baris.map((item) => {
+    const terisi = Number(item.terisi);
+    return {
+      ...item,
+      terisi,
+      sisa: Math.max(0, item.kapasitas - terisi),
+    };
+  });
+}
+
+// [AI] prompt: "Buat form tambah dan ubah kuota harian dengan validasi server lengkap, pengecekan tanggal ganda, dan larangan kapasitas di bawah jumlah pesanan yang sudah terisi."
+//   Tugas 8 · Jiyad
+// Mengembalikan jumlah semua pesanan (untuk mengunci tanggal) dan pesanan aktif (untuk batas minimum kapasitas).
+export async function ambilKuotaById(idKuota: number) {
+  const [baris] = await db
+    .select({
+      idKuota: kuotaHarian.idKuota,
+      tanggal: kuotaHarian.tanggal,
+      kapasitas: kuotaHarian.kapasitas,
+      keterangan: kuotaHarian.keterangan,
+      jumlahPesanan: count(pesanan.idPesanan),
+      terisi: sql<number>`count(*) filter (where ${pesanan.idPesanan} is not null and ${pesanan.statusPesanan} <> 'dibatalkan' and (${pesanan.statusPesanan} <> 'menunggu_pembayaran' or ${pesanan.batasBayar} > now()))::int`,
+    })
+    .from(kuotaHarian)
+    .leftJoin(pesanan, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .where(eq(kuotaHarian.idKuota, idKuota))
+    .groupBy(kuotaHarian.idKuota)
+    .limit(1);
+
+  if (!baris) return null;
+
+  return {
+    ...baris,
+    jumlahPesanan: Number(baris.jumlahPesanan),
+    terisi: Number(baris.terisi),
+  };
 }

@@ -53,6 +53,28 @@ export type DataKuota = z.infer<typeof skemaKuota>;
 //   Tugas 8 · Jiyad
 export type MasukanKuota = z.input<typeof skemaKuota>;
 
+// [AI] prompt: "Buat form tambah dan ubah kuota harian dengan validasi server lengkap, pengecekan tanggal ganda, dan larangan kapasitas di bawah jumlah pesanan yang sudah terisi."
+//   Tugas 8 · Jiyad
+// Dipakai saat mengubah kuota yang tanggalnya tidak berubah agar tanggal lama tetap bisa diedit.
+export const skemaUbahKuotaTetap = skemaKuota.pick({
+  kapasitas: true,
+  keterangan: true,
+});
+
+// [AI] prompt: "belum aku merge sekarang yang jiyad masih kurang yang mana saja biar kita kerjakan saja" (memperbaiki: id terlalu besar di URL menghasilkan galat 500)
+//   Tugas 8 · Willy
+// Batas atas kolom INTEGER. Id yang lebih besar ditolak PostgreSQL dengan galat, bukan "tidak ditemukan".
+const ID_MAKSIMUM = 2_147_483_647;
+
+// [AI] prompt: "belum aku merge sekarang yang jiyad masih kurang yang mana saja biar kita kerjakan saja" (memperbaiki: id terlalu besar di URL menghasilkan galat 500)
+//   Tugas 8 · Willy
+// Id dari URL bisa diketik siapa saja. null berarti id tidak mungkin ada, sehingga halaman menampilkan 404.
+export function ubahKeId(nilai: string): number | null {
+  if (!/^\d+$/.test(nilai)) return null;
+  const id = Number(nilai);
+  return id >= 1 && id <= ID_MAKSIMUM ? id : null;
+}
+
 // [AI] prompt: "Periksa skema Drizzle tabel kue dan resep_kue terhadap db/sql/03_katalog_pesanan.sql, lalu buat skema validasi Zod untuk form kue beserta resepnya di src/modul/katalog-pesanan/validasi.ts."
 //   Tugas 7 · Jiyad
 export const skemaBarisResep = z.object({
