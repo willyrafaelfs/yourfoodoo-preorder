@@ -11,11 +11,13 @@ function tanggalKalenderValid(tanggal: string): boolean {
 
 // [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
 //   Tugas 8 · Jiyad
+// [AI] prompt: "Lengkapi komentar prompt AI di setiap blok status-pesanan.ts dan ubah keterangan kosong pada skemaKuota menjadi null agar bisa dikosongkan saat kuota diubah."
+//   Tugas 8 · Jiyad
 export const skemaKuota = z.object({
   tanggal: z
     .string({ error: 'Tanggal wajib diisi' })
     .trim()
-    .min(1, 'Tanggal wajib diisi')
+    .min(1, { error: 'Tanggal wajib diisi', abort: true })
     .refine(tanggalKalenderValid, 'Tanggal harus berupa tanggal kalender yang valid')
     .refine(
       (tanggal) => !tanggalKalenderValid(tanggal) || tanggal >= hariIniWIB(),
@@ -37,20 +39,18 @@ export const skemaKuota = z.object({
           .max(100, 'Kapasitas harus 0 sampai 100'),
       ),
   ),
-  keterangan: z.preprocess(
-    (nilai) =>
-      typeof nilai === 'string' && nilai.trim() === '' ? undefined : nilai,
-    z
-      .string()
-      .trim()
-      .max(150, 'Keterangan maksimal 150 karakter')
-      .optional(),
-  ),
+  keterangan: z
+    .string()
+    .trim()
+    .max(150, { error: 'Keterangan maksimal 150 karakter' })
+    .transform((teks) => (teks === '' ? null : teks)),
 });
 
 // [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
 //   Tugas 8 · Jiyad
 export type DataKuota = z.infer<typeof skemaKuota>;
+// [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
+//   Tugas 8 · Jiyad
 export type MasukanKuota = z.input<typeof skemaKuota>;
 
 // [AI] prompt: "Periksa skema Drizzle tabel kue dan resep_kue terhadap db/sql/03_katalog_pesanan.sql, lalu buat skema validasi Zod untuk form kue beserta resepnya di src/modul/katalog-pesanan/validasi.ts."

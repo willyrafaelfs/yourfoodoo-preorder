@@ -7,6 +7,8 @@ import type { Transaksi } from '@/lib/db';
 import { GalatAplikasi } from '@/lib/db/galat';
 import { pesanan } from '@/lib/db/skema';
 
+// [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
+//   Tugas 8 · Jiyad
 export type StatusPesanan =
   | 'menunggu_pembayaran'
   | 'menunggu_verifikasi'
@@ -16,8 +18,12 @@ export type StatusPesanan =
   | 'selesai'
   | 'dibatalkan';
 
+// [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
+//   Tugas 8 · Jiyad
 export type StatusPembayaranPesanan = 'belum_bayar' | 'dp' | 'lunas';
 
+// [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
+//   Tugas 8 · Jiyad
 const TRANSISI_STATUS: Record<StatusPesanan, readonly StatusPesanan[]> = {
   menunggu_pembayaran: ['menunggu_verifikasi', 'dibatalkan'],
   menunggu_verifikasi: ['terkonfirmasi', 'menunggu_pembayaran', 'dibatalkan'],
@@ -28,6 +34,8 @@ const TRANSISI_STATUS: Record<StatusPesanan, readonly StatusPesanan[]> = {
   dibatalkan: [],
 };
 
+// [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
+//   Tugas 8 · Jiyad
 /** Memastikan perubahan status konsisten dan mengunci baris sampai transaksi selesai. */
 export async function ubahStatusPesanan(
   tx: Transaksi,
