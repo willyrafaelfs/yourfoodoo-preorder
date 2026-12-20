@@ -1,7 +1,7 @@
 'use client';
 
 import { useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { unstable_rethrow, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ubahStatusKue } from '../actions';
@@ -32,7 +32,11 @@ export function TombolStatusKue({
         }
         toast.success(hasil.pesan ?? 'Status kue berhasil diubah.');
         router.refresh();
-      } catch {
+      } catch (e) {
+        // [AI] prompt: "sudah aku merge, perbaiki tombol status kue" (memperbaiki: sesi habis tampil sebagai koneksi putus)
+        //   Tugas 8 · Willy
+        // redirect() dari wajibPeran() saat sesi habis juga berupa error, jadi diteruskan ke Next.js.
+        unstable_rethrow(e);
         toast.error('Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.');
       }
     });
