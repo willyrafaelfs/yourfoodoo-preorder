@@ -184,6 +184,15 @@ export function parseAngkaLokal(teks: string): number {
   return Number(memakaiPemisahRibuan ? angka.replace(/\./g, '') : angka);
 }
 
+// [AI] prompt: "Tidak usah mari kita perbaiki" (memperbaiki: jumlah PO berdesimal menjadi 1.000 kali lipat di form ubah dan penerimaan)
+//   Tugas 8 · Gerry
+export function ubahKeIsianAngka(nilai: string | number | null): string {
+  if (nilai === null || nilai === '') return '';
+  const angka = Number(nilai);
+  if (!Number.isFinite(angka)) return '';
+  return String(angka).replace('.', ',');
+}
+
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
 //   Tugas 8 · Gerry
 export const skemaBarisPo = z.object({

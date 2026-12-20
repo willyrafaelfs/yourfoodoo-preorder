@@ -29,7 +29,7 @@ import { formatTanggal } from '@/lib/util/waktu-wib';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { hapusPO, terimaPO } from '../actions';
 import type { ambilDetailPembelianByNomor } from '../queries';
-import { parseAngkaLokal, skemaTerimaPo } from '../validasi';
+import { parseAngkaLokal, skemaTerimaPo, ubahKeIsianAngka } from '../validasi';
 
 // [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
 //   Tugas 8 · Gerry
@@ -63,10 +63,10 @@ export function FormTerimaPo({
       namaBahan: item.namaBahan,
       satuan: item.satuan,
       qtyDipesan: item.qtyDipesan,
-      qtyDiterima: String(
-        Number(detail.status === 'diterima' ? item.qtyDiterima ?? 0 : item.qtyDipesan),
+      qtyDiterima: ubahKeIsianAngka(
+        detail.status === 'diterima' ? item.qtyDiterima ?? '0' : item.qtyDipesan,
       ),
-      hargaSatuan: String(Number(item.hargaSatuan)),
+      hargaSatuan: ubahKeIsianAngka(item.hargaSatuan),
     })),
   );
   const [hasilAksi, setHasilAksi] = useState<HasilAksi | null>(null);

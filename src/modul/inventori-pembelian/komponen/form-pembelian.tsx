@@ -12,7 +12,7 @@ import { Pilihan } from '@/components/umum/pilihan';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import type { ambilBahanAktifUntukPilihan, ambilSupplierAktifUntukPilihan } from '../queries';
-import { parseAngkaLokal } from '../validasi';
+import { parseAngkaLokal, ubahKeIsianAngka } from '../validasi';
 
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
 //   Tugas 8 · Gerry
@@ -74,8 +74,8 @@ export function FormPembelian({
   const [items, setItems] = useState<BarisItemForm[]>(() =>
     dataAwal?.items.map((item) => ({
       idBahan: String(item.idBahan),
-      qtyDipesan: String(Number(item.qtyDipesan)),
-      hargaSatuan: String(Number(item.hargaSatuan)),
+      qtyDipesan: ubahKeIsianAngka(item.qtyDipesan),
+      hargaSatuan: ubahKeIsianAngka(item.hargaSatuan),
     })) ?? [barisAwal(daftarBahan.find((bahan) => bahan.statusAktif))],
   );
   const [hasilAksi, setHasilAksi] = useState<HasilAksi | null>(null);
@@ -100,7 +100,7 @@ export function FormPembelian({
               hargaSatuan:
                 bahan?.hargaSatuanTerakhir == null
                   ? ''
-                  : String(Number(bahan.hargaSatuanTerakhir)),
+                  : ubahKeIsianAngka(bahan.hargaSatuanTerakhir),
             }
           : baris,
       ),
@@ -323,7 +323,7 @@ function barisAwal(bahan?: BahanPilihan): BarisItemForm {
     idBahan: bahan ? String(bahan.idBahan) : '',
     qtyDipesan: '1',
     hargaSatuan:
-      bahan?.hargaSatuanTerakhir == null ? '' : String(Number(bahan.hargaSatuanTerakhir)),
+      ubahKeIsianAngka(bahan?.hargaSatuanTerakhir ?? null),
   };
 }
 
