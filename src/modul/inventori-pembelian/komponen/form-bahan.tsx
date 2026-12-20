@@ -25,7 +25,7 @@ import {
 // Tugas 7 · Gerry
 type PropsFormBahan = {
   aksi: (state: HasilAksi, formData: FormData) => Promise<HasilAksi>;
-  daftarSupplierAktif: { idSupplier: number; namaToko: string }[];
+  daftarSupplierAktif: { idSupplier: number; namaToko: string; statusAktif: boolean }[];
   data?: {
     namaBahan: string;
     jenis: string;
@@ -50,11 +50,9 @@ export function FormBahan({
 }: PropsFormBahan) {
   const [state, aksiForm] = useActionState(aksi, HASIL_AWAL);
   const [galatBrowser, setGalatBrowser] = useState<HasilAksi['galat']>();
-  const [statusAktif, setStatusAktif] = useState<boolean>(
-    state.nilai?.statusAktif
-      ? state.nilai.statusAktif === 'true'
-      : (data?.statusAktif ?? true),
-  );
+  // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server)
+  //   Tugas 8 · Willy
+  const statusAwal = state.nilai ? state.nilai.statusAktif === 'true' : (data?.statusAktif ?? true);
   const galat = galatBrowser ?? state.galat;
 
   function periksaSebelumKirim(e: FormEvent<HTMLFormElement>) {
@@ -95,6 +93,9 @@ export function FormBahan({
       <div className="grid gap-5 sm:grid-cols-2">
         <KolomForm label="Jenis" htmlFor="jenis" wajib galat={galat?.jenis}>
           <Pilihan
+            // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server)
+            //   Tugas 8 · Willy
+            key={state.nilai?.jenis}
             id="jenis"
             name="jenis"
             required
@@ -111,6 +112,9 @@ export function FormBahan({
 
         <KolomForm label="Satuan" htmlFor="satuan" wajib galat={galat?.satuan}>
           <Pilihan
+            // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server)
+            //   Tugas 8 · Willy
+            key={state.nilai?.satuan}
             id="satuan"
             name="satuan"
             required
@@ -176,6 +180,9 @@ export function FormBahan({
         galat={galat?.idSupplier}
       >
         <Pilihan
+          // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server)
+          //   Tugas 8 · Willy
+          key={state.nilai?.idSupplier}
           id="idSupplier"
           name="idSupplier"
           defaultValue={
@@ -189,7 +196,7 @@ export function FormBahan({
           <option value="">— Tidak ada (beli eceran) —</option>
           {daftarSupplierAktif.map((s) => (
             <option key={s.idSupplier} value={s.idSupplier}>
-              {s.namaToko}
+              {s.namaToko}{!s.statusAktif ? ' · nonaktif' : ''}
             </option>
           ))}
         </Pilihan>
@@ -224,15 +231,16 @@ export function FormBahan({
       )}
 
       <div className="flex items-center gap-2.5">
-        <input
-          type="hidden"
-          name="statusAktif"
-          value={statusAktif ? 'true' : 'false'}
-        />
+        {/* [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server) */}
+        {/*   Tugas 8 · Willy */}
+        {/* React 19 mereset form setelah action; key memasang ulang centang dengan nilai yang terakhir dikirim.
+            Tanpa itu, centang yang dimatikan menyala lagi dan data tersimpan aktif tanpa disadari. */}
         <Checkbox
+          key={state.nilai?.statusAktif}
           id="statusAktif"
-          checked={statusAktif}
-          onCheckedChange={(centang) => setStatusAktif(centang === true)}
+          name="statusAktif"
+          value="true"
+          defaultChecked={statusAwal}
         />
         <Label htmlFor="statusAktif">Bahan baku aktif</Label>
       </div>

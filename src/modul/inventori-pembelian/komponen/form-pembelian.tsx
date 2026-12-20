@@ -160,9 +160,11 @@ export function FormPembelian({
                 required
               >
                 <option value="">Pilih supplier</option>
+                {/* [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: PO dengan supplier nonaktif tidak bisa diubah) */}
+                {/*   Tugas 8 · Willy */}
                 {daftarSupplier.map((supplier) => (
                   <option key={supplier.idSupplier} value={supplier.idSupplier}>
-                    {supplier.namaToko}
+                    {supplier.namaToko}{!supplier.statusAktif ? ' · nonaktif dari PO lama' : ''}
                   </option>
                 ))}
               </Pilihan>

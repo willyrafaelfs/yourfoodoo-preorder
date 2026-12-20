@@ -267,9 +267,11 @@ export const skemaFormPo = z.object({
       .toFixed(2),
   );
   if (totalBiaya > MAKS_TOTAL_BIAYA) {
+    // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: pesan "Invalid input" saat total terlalu besar atau semua jumlah 0)
+    //   Tugas 8 · Willy
     context.addIssue({
       code: 'custom',
-      error: 'Perkiraan total PO melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
+      message: 'Perkiraan total PO melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
       path: ['items'],
     });
   }
@@ -348,9 +350,11 @@ export const skemaTerimaPo = z
   })
   .superRefine((data, context) => {
     if (!data.items.some((item) => item.qtyDiterima > 0)) {
+      // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: pesan "Invalid input" saat total terlalu besar atau semua jumlah 0)
+      //   Tugas 8 · Willy
       context.addIssue({
         code: 'custom',
-        error: 'Minimal satu bahan harus memiliki jumlah diterima lebih dari 0.',
+        message: 'Minimal satu bahan harus memiliki jumlah diterima lebih dari 0.',
         path: ['items'],
       });
     }
@@ -361,9 +365,11 @@ export const skemaTerimaPo = z
     );
     const totalBiaya = Number((subtotal + data.ongkirSupplier).toFixed(2));
     if (totalBiaya > MAKS_TOTAL_BIAYA) {
+      // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: pesan "Invalid input" saat total terlalu besar atau semua jumlah 0)
+      //   Tugas 8 · Willy
       context.addIssue({
         code: 'custom',
-        error: 'Total biaya penerimaan melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
+        message: 'Total biaya penerimaan melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
         path: ['items'],
       });
     }

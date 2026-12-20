@@ -34,7 +34,9 @@ export default async function HalamanUbahPo({
   }
 
   const [daftarSupplier, daftarBahan] = await Promise.all([
-    ambilSupplierAktifUntukPilihan(),
+    // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: PO dengan supplier nonaktif tidak bisa diubah)
+    //   Tugas 8 · Willy
+    ambilSupplierAktifUntukPilihan(detail.idSupplier),
     ambilBahanAktifUntukPilihan(detail.items.map((item) => item.idBahan)),
   ]);
   const aksiSimpan = ubahPO.bind(null, nomor);

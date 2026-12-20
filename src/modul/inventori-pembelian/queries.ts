@@ -78,14 +78,23 @@ export async function ambilBahanById(idBahan: number) {
 // [AI] prompt: "Buat query pembaca bahan baku beserta supplier langganannya dan halaman daftar bahan di /admin/bahan sesuai wireframe W-12, dengan penanda bahan yang stoknya di bawah minimum."
 // Tugas 7 · Gerry
 // Hanya supplier aktif yang muncul sebagai pilihan supplier langganan di form bahan baku dan PO.
-export async function ambilSupplierAktifUntukPilihan() {
+// [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: PO dengan supplier nonaktif tidak bisa diubah)
+//   Tugas 8 · Willy
+// idSupplierTerpasang: supplier yang sudah dipakai data yang sedang diubah tetap ditampilkan walaupun nonaktif.
+// Tanpa itu, pilihannya kosong dan data tidak bisa disimpan apa adanya.
+export async function ambilSupplierAktifUntukPilihan(idSupplierTerpasang: number | null = null) {
   return db
     .select({
       idSupplier: supplier.idSupplier,
       namaToko: supplier.namaToko,
+      statusAktif: supplier.statusAktif,
     })
     .from(supplier)
-    .where(eq(supplier.statusAktif, true))
+    .where(
+      idSupplierTerpasang === null
+        ? eq(supplier.statusAktif, true)
+        : or(eq(supplier.statusAktif, true), eq(supplier.idSupplier, idSupplierTerpasang)),
+    )
     .orderBy(asc(supplier.namaToko));
 }
 
