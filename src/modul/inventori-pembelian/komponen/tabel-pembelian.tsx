@@ -15,10 +15,14 @@ import { formatRupiah } from '@/lib/util/format-rupiah';
 import { formatTanggal } from '@/lib/util/waktu-wib';
 import type { ambilDaftarPembelian } from '../queries';
 
+// [AI] prompt: "Buat query daftar pembelian bahan dengan supplier, jumlah item, dan total, lalu halaman /admin/pembelian sesuai wireframe W-14 dengan filter jenis dan status."
+//   Tugas 8 · Gerry
 type PropsTabelPembelian = {
   daftar: Awaited<ReturnType<typeof ambilDaftarPembelian>>;
 };
 
+// [AI] prompt: "Buat query daftar pembelian bahan dengan supplier, jumlah item, dan total, lalu halaman /admin/pembelian sesuai wireframe W-14 dengan filter jenis dan status."
+//   Tugas 8 · Gerry
 function badgeStatusPembelian(status: string) {
   if (status === 'diterima') {
     return <Badge className="bg-sukses-latar text-sukses">Diterima</Badge>;

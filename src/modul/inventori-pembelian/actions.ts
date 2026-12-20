@@ -26,6 +26,7 @@ import {
   skemaFormPo,
   skemaSupplier,
   skemaTerimaPo,
+  tanggalPoBolehDipakai,
   ubahKeId,
 } from './validasi';
 
@@ -413,12 +414,16 @@ export async function ubahStatusBahan(
 // Tugas 8 — Modul Pembelian Bahan (W-14) dan Penerimaan PO (W-15) + B.3
 // ============================================================================
 
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
 export type InputBarisPoMentah = {
   idBahan: string;
   qtyDipesan: string;
   hargaSatuan: string;
 };
 
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
 export type InputFormPoMentah = {
   idSupplier: string;
   tanggal: string;
@@ -427,6 +432,8 @@ export type InputFormPoMentah = {
   items: InputBarisPoMentah[];
 };
 
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
 const PESAN_CONSTRAINT_PO = {
   uq_pembelian_nomor: 'Nomor PO bentrok. Silakan coba simpan lagi.',
   uq_detail_pembelian: 'Satu bahan hanya boleh dipilih satu kali dalam satu PO.',
@@ -572,6 +579,16 @@ export async function tambahPO(input: unknown): Promise<HasilAksi> {
     };
   }
 
+  // [AI] prompt: "Perbaiki batas tanggal PO agar tambah tetap maksimal 30 hari, sedangkan ubah boleh mempertahankan tanggal lama yang sama."
+  //   Tugas 8 · Gerry
+  if (!tanggalPoBolehDipakai(valid.data.tanggal)) {
+    return {
+      berhasil: false,
+      pesan: 'Tanggal PO paling lama 30 hari ke belakang.',
+      galat: { tanggal: ['Tanggal PO paling lama 30 hari ke belakang.'] },
+    };
+  }
+
   let nomorBaru = '';
   try {
     const data = valid.data;
@@ -650,6 +667,14 @@ export async function ubahPO(
         throw new GalatAplikasi(
           'STATUS_TIDAK_SAH',
           `PO ${po.nomor} sudah berstatus "${po.status}" dan tidak dapat diubah.`,
+        );
+      }
+      // [AI] prompt: "Perbaiki batas tanggal PO agar tambah tetap maksimal 30 hari, sedangkan ubah boleh mempertahankan tanggal lama yang sama."
+      //   Tugas 8 · Gerry
+      if (!tanggalPoBolehDipakai(data.tanggal, po.tanggal)) {
+        throw new GalatAplikasi(
+          'TANGGAL_PO_TERLALU_LAMA',
+          'Tanggal PO paling lama 30 hari ke belakang, kecuali tanggal lama dipertahankan.',
         );
       }
 

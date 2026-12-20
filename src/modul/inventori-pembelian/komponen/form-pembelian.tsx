@@ -11,6 +11,7 @@ import { Pilihan } from '@/components/umum/pilihan';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import type { ambilBahanAktifUntukPilihan, ambilSupplierAktifUntukPilihan } from '../queries';
+import { parseAngkaLokal } from '../validasi';
 
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
 //   Tugas 8 · Gerry
@@ -40,6 +41,13 @@ type DataPoForm = {
     hargaSatuan: string;
   }[];
 };
+
+// [AI] prompt: "Terima angka PO dengan format Indonesia dan tampilkan jumlah yang sama pada perkiraan biaya."
+//   Tugas 8 · Gerry
+function bacaAngkaForm(nilai: string): number {
+  const angka = parseAngkaLokal(nilai);
+  return Number.isFinite(angka) ? angka : 0;
+}
 
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
 //   Tugas 8 · Gerry
@@ -73,7 +81,8 @@ export function FormPembelian({
   const [sedangSimpan, mulaiTransisi] = useTransition();
   const bahanById = new Map(daftarBahan.map((bahan) => [String(bahan.idBahan), bahan]));
   const perkiraanTotal = items.reduce(
-    (total, item) => total + Number(item.qtyDipesan || 0) * Number(item.hargaSatuan || 0),
+    (total, item) =>
+      total + bacaAngkaForm(item.qtyDipesan) * bacaAngkaForm(item.hargaSatuan),
     0,
   );
 
@@ -239,6 +248,9 @@ export function FormPembelian({
                       aria-invalid={Boolean(hasilAksi?.galat?.[namaField('qtyDipesan')]?.length)}
                       required
                     />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Koma untuk desimal; 1.500 berarti seribu lima ratus dan 1,5 berarti satu setengah.
+                    </p>
                     <PesanGalat galat={hasilAksi?.galat?.[namaField('qtyDipesan')]} />
                   </div>
                   <div className="sm:col-span-3">
@@ -257,7 +269,7 @@ export function FormPembelian({
                   </div>
                   <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end sm:pt-6">
                     <span className="text-sm font-medium tabular-nums">
-                      {formatRupiah(Number(baris.qtyDipesan || 0) * Number(baris.hargaSatuan || 0))}
+                      {formatRupiah(bacaAngkaForm(baris.qtyDipesan) * bacaAngkaForm(baris.hargaSatuan))}
                     </span>
                     {items.length > 1 && (
                       <Button

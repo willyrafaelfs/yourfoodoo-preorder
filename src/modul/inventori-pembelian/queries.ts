@@ -105,6 +105,8 @@ export async function ambilBahanAktifUntukPilihan() {
     .orderBy(asc(bahanBaku.namaBahan));
 }
 
+// [AI] prompt: "Buat query daftar pembelian bahan dengan supplier, jumlah item, dan total, lalu halaman /admin/pembelian sesuai wireframe W-14 dengan filter jenis dan status."
+//   Tugas 8 · Gerry
 export type FilterPembelian = {
   jenis?: 'po' | 'eceran';
   status?: 'dipesan' | 'diterima' | 'dibatalkan';

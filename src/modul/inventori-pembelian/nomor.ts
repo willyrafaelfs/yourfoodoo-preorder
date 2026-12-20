@@ -4,6 +4,8 @@ import type { Transaksi } from '@/lib/db';
 import { ambilGalatPg } from '@/lib/db/galat';
 import { pembelianBahan } from '@/lib/db/skema';
 
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
 const BATAS_COBA_NOMOR_PO = 3;
 
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
