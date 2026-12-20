@@ -9,10 +9,16 @@ import { db } from '@/lib/db';
 import { bahanBaku, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
 import {
   ambilGalatPg,
+  GalatAplikasi,
   terjemahkanGalatDb,
 } from '@/lib/db/galat';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { formatTanggal } from '@/lib/util/waktu-wib';
+import {
+  hapusBerkasFotoKue,
+  simpanFotoKue,
+  type MetadataFotoKue,
+} from './foto';
 import { skemaKue, skemaKuota, skemaUbahKuotaTetap, type DataKue } from './validasi';
 
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
@@ -60,6 +66,10 @@ function bacaFormKue(formData: FormData) {
       harga: typeof nilai.harga === 'string' ? nilai.harga : '',
       statusAktif: nilai.statusAktif ? 'true' : 'false',
       resep: typeof teksResep === 'string' ? teksResep : '[]',
+      // [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+      //   Tugas 8 · Jiyad
+      // Penanda agar form bisa mengingatkan pengguna memilih ulang fotonya.
+      adaFoto: ambilBerkasFoto(formData) ? 'ya' : '',
     },
     resepValid,
   };
@@ -90,11 +100,26 @@ async function bahanResepMasihAktif(data: DataKue) {
   return idBahan.every((id) => tersedia.has(id));
 }
 
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
+// Bila tidak ada foto yang dipilih, tetap ada File berukuran 0. Namanya tidak bisa dijadikan patokan karena
+// Next.js mengisinya dengan "undefined".
+function ambilBerkasFoto(formData: FormData): File | null {
+  const kandidat = formData.get('foto');
+  if (kandidat instanceof File && kandidat.size > 0) {
+    return kandidat;
+  }
+  return null;
+}
+
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
 //   Tugas 7 · Jiyad
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
 //   Tugas 8 · Jiyad
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
 // Kue dan seluruh resep ditulis atomik agar tidak ada kue setengah tersimpan.
+// Berkas foto ditulis lebih dulu; bila simpan DB gagal, berkas yang baru ditulis ikut dihapus.
 export async function tambahKue(
   _state: HasilAksi,
   formData: FormData,
@@ -118,6 +143,9 @@ export async function tambahKue(
     };
   }
 
+  let metadataFoto: MetadataFotoKue | null = null;
+  const berkasFoto = ambilBerkasFoto(formData);
+
   try {
     if (!(await bahanResepMasihAktif(hasilValidasi.data))) {
       return {
@@ -125,6 +153,10 @@ export async function tambahKue(
         galat: { resep: ['Pilih bahan baku yang masih aktif.'] },
         nilai: nilaiForm,
       };
+    }
+
+    if (berkasFoto) {
+      metadataFoto = await simpanFotoKue(berkasFoto);
     }
 
     await db.transaction(async (tx) => {
@@ -136,6 +168,7 @@ export async function tambahKue(
           beratGram: hasilValidasi.data.beratGram,
           harga: String(hasilValidasi.data.harga),
           statusAktif: hasilValidasi.data.statusAktif,
+          ...(metadataFoto ?? {}),
         })
         .returning({ idKue: kue.idKue });
 
@@ -148,6 +181,16 @@ export async function tambahKue(
       );
     });
   } catch (e) {
+    if (metadataFoto) {
+      await hapusBerkasFotoKue(metadataFoto.foto);
+    }
+    if (e instanceof GalatAplikasi) {
+      return {
+        berhasil: false,
+        galat: { foto: [e.message] },
+        nilai: nilaiForm,
+      };
+    }
     return {
       berhasil: false,
       pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
@@ -163,7 +206,10 @@ export async function tambahKue(
 //   Tugas 7 · Jiyad
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
 //   Tugas 8 · Jiyad
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
 // Resep lama dihapus lalu diisi ulang dalam transaksi yang sama dengan pembaruan kue.
+// Berkas foto lama baru dihapus setelah basis data berhasil diperbarui.
 export async function ubahKue(
   idKue: number,
   _state: HasilAksi,
@@ -188,6 +234,10 @@ export async function ubahKue(
     };
   }
 
+  let metadataFotoBaru: MetadataFotoKue | null = null;
+  let fotoLamaUntukDihapus: string | null = null;
+  const berkasFoto = ambilBerkasFoto(formData);
+
   try {
     if (!(await bahanResepMasihAktif(hasilValidasi.data))) {
       return {
@@ -197,8 +247,20 @@ export async function ubahKue(
       };
     }
 
-    const kueAda = await db.transaction(async (tx) => {
-      const [hasilUbah] = await tx
+    if (berkasFoto) {
+      metadataFotoBaru = await simpanFotoKue(berkasFoto);
+    }
+
+    const hasilTransaksi = await db.transaction(async (tx) => {
+      const [kueLama] = await tx
+        .select({ idKue: kue.idKue, foto: kue.foto })
+        .from(kue)
+        .where(eq(kue.idKue, idKue))
+        .for('update');
+
+      if (!kueLama) return { ditemukan: false as const, fotoLama: null };
+
+      await tx
         .update(kue)
         .set({
           namaKue: hasilValidasi.data.namaKue,
@@ -206,11 +268,9 @@ export async function ubahKue(
           beratGram: hasilValidasi.data.beratGram,
           harga: String(hasilValidasi.data.harga),
           statusAktif: hasilValidasi.data.statusAktif,
+          ...(metadataFotoBaru ?? {}),
         })
-        .where(eq(kue.idKue, idKue))
-        .returning({ idKue: kue.idKue });
-
-      if (!hasilUbah) return false;
+        .where(eq(kue.idKue, idKue));
 
       await tx.delete(resepKue).where(eq(resepKue.idKue, idKue));
       await tx.insert(resepKue).values(
@@ -220,13 +280,30 @@ export async function ubahKue(
           takaran: baris.takaran,
         })),
       );
-      return true;
+      return { ditemukan: true as const, fotoLama: kueLama.foto };
     });
 
-    if (!kueAda) {
+    if (!hasilTransaksi.ditemukan) {
+      if (metadataFotoBaru) {
+        await hapusBerkasFotoKue(metadataFotoBaru.foto);
+      }
       return { berhasil: false, pesan: 'Kue tidak ditemukan.', nilai: nilaiForm };
     }
+
+    if (metadataFotoBaru) {
+      fotoLamaUntukDihapus = hasilTransaksi.fotoLama;
+    }
   } catch (e) {
+    if (metadataFotoBaru) {
+      await hapusBerkasFotoKue(metadataFotoBaru.foto);
+    }
+    if (e instanceof GalatAplikasi) {
+      return {
+        berhasil: false,
+        galat: { foto: [e.message] },
+        nilai: nilaiForm,
+      };
+    }
     return {
       berhasil: false,
       pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
@@ -234,13 +311,67 @@ export async function ubahKue(
     };
   }
 
+  if (fotoLamaUntukDihapus) {
+    await hapusBerkasFotoKue(fotoLamaUntukDihapus);
+  }
+
   revalidatePath('/admin/kue');
+  revalidatePath(`/admin/kue/${idKue}/ubah`);
   redirect('/admin/kue?pesan=diubah');
+}
+
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
+// Mengosongkan keempat kolom foto agar memenuhi ck_kue_foto_lengkap, lalu menghapus berkasnya.
+export async function hapusFotoKue(idKue: number): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
+  let fotoLama: string | null = null;
+  try {
+    const hasil = await db.transaction(async (tx) => {
+      const [dataKue] = await tx
+        .select({ idKue: kue.idKue, foto: kue.foto })
+        .from(kue)
+        .where(eq(kue.idKue, idKue))
+        .for('update');
+
+      if (!dataKue) return { ditemukan: false as const, foto: null };
+
+      await tx
+        .update(kue)
+        .set({
+          foto: null,
+          fotoTipe: null,
+          fotoUkuran: null,
+          fotoDiunggahPada: null,
+        })
+        .where(eq(kue.idKue, idKue));
+
+      return { ditemukan: true as const, foto: dataKue.foto };
+    });
+
+    if (!hasil.ditemukan) {
+      return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
+    }
+    fotoLama = hasil.foto;
+  } catch (e) {
+    return {
+      berhasil: false,
+      pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT),
+    };
+  }
+
+  await hapusBerkasFotoKue(fotoLama);
+  revalidatePath('/admin/kue');
+  revalidatePath(`/admin/kue/${idKue}/ubah`);
+  return { berhasil: true, pesan: 'Foto kue berhasil dihapus.' };
 }
 
 // [AI] prompt: "Tambahkan aksi hapus kue dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila kue sudah pernah dipesan sehingga ditolak oleh foreign key."
 //   Tugas 7 · Jiyad
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
+//   Tugas 8 · Jiyad
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
 //   Tugas 8 · Jiyad
 // FK detail_pesanan menolak penghapusan kue yang sudah pernah masuk pesanan.
 export async function hapusKue(idKue: number): Promise<HasilAksi> {
@@ -260,15 +391,15 @@ export async function hapusKue(idKue: number): Promise<HasilAksi> {
 
   if (!dataKue) return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
 
+  let fotoLama: string | null = null;
   try {
-    const terhapus = await db
+    const [terhapus] = await db
       .delete(kue)
       .where(eq(kue.idKue, idKue))
-      .returning({ idKue: kue.idKue });
+      .returning({ foto: kue.foto });
 
-    if (terhapus.length === 0) {
-      return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
-    }
+    if (!terhapus) return { berhasil: false, pesan: 'Kue tidak ditemukan.' };
+    fotoLama = terhapus.foto;
   } catch (e) {
     const galatPg = ambilGalatPg(e);
     if (galatPg?.kode === '23503' && galatPg.constraint === 'fk_detail_pesanan_kue') {
@@ -283,6 +414,7 @@ export async function hapusKue(idKue: number): Promise<HasilAksi> {
     };
   }
 
+  await hapusBerkasFotoKue(fotoLama);
   revalidatePath('/admin/kue');
   return { berhasil: true, pesan: `${dataKue.namaKue} berhasil dihapus.` };
 }

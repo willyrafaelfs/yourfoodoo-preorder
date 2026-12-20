@@ -8,9 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { KolomForm } from '@/components/umum/kolom-form';
 import { GalatKolom } from '@/components/umum/galat-kolom';
+import { TombolHapus } from '@/components/umum/tombol-hapus';
 import { TombolSimpan } from '@/components/umum/tombol-simpan';
 import { HASIL_AWAL, type HasilAksi } from '@/lib/util/hasil-aksi';
-import { skemaKue } from '../validasi';
+import { hapusFotoKue } from '../actions';
+import { periksaBerkasFoto, skemaKue } from '../validasi';
 import type { ambilKueBesertaResep, ambilBahanAktifUntukResep } from '../queries';
 
 type BahanAktif = Awaited<ReturnType<typeof ambilBahanAktifUntukResep>>[number];
@@ -20,15 +22,19 @@ type AksiFormKue = (state: HasilAksi, formData: FormData) => Promise<HasilAksi>;
 
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
 // Satu form dipakai untuk tambah dan ubah, dengan resep yang dapat ditambah atau dihapus.
 export function FormKue({
   aksi,
   bahanAktif,
   dataKue,
+  urlFoto,
 }: {
   aksi: AksiFormKue;
   bahanAktif: BahanAktif[];
   dataKue?: KueTerpilih;
+  urlFoto?: string | null;
 }) {
   const [state, formAction] = useActionState(aksi, HASIL_AWAL);
   const formKey = state.nilai ? JSON.stringify(state.nilai) : 'awal';
@@ -38,6 +44,7 @@ export function FormKue({
       key={formKey}
       bahanAktif={bahanAktif}
       dataKue={dataKue}
+      urlFoto={urlFoto}
       state={state}
       formAction={formAction}
     />
@@ -46,15 +53,19 @@ export function FormKue({
 
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
 // State form dipisahkan supaya hasil server dapat dipasang ulang tanpa effect sinkronisasi.
 function IsiFormKue({
   bahanAktif,
   dataKue,
+  urlFoto,
   state,
   formAction,
 }: {
   bahanAktif: BahanAktif[];
   dataKue?: KueTerpilih;
+  urlFoto?: string | null;
   state: HasilAksi;
   formAction: (formData: FormData) => void;
 }) {
@@ -135,6 +146,8 @@ function IsiFormKue({
 
   // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
   //   Tugas 7 · Jiyad
+  // [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+  //   Tugas 8 · Jiyad
   // Browser memakai skema yang sama dengan Server Action sebelum form dikirim.
   function validasiSebelumKirim(event: FormEvent<HTMLFormElement>) {
     const hasil = skemaKue.safeParse({
@@ -149,17 +162,16 @@ function IsiFormKue({
       })),
     });
 
-    if (hasil.success) {
-      setGalatBrowser({});
-      return;
-    }
-
-    event.preventDefault();
     const galat: Record<string, string[]> = {};
-    for (const issue of hasil.error.issues) {
+    const foto = new FormData(event.currentTarget).get('foto');
+    const pesanFoto = foto instanceof File && foto.name ? periksaBerkasFoto(foto) : null;
+    if (pesanFoto) galat.foto = [pesanFoto];
+
+    for (const issue of hasil.error?.issues ?? []) {
       const kunci = issue.path.map(String).join('.') || 'form';
       galat[kunci] = [...(galat[kunci] ?? []), issue.message];
     }
+    if (Object.keys(galat).length > 0) event.preventDefault();
     setGalatBrowser(galat);
   }
 
@@ -177,6 +189,13 @@ function IsiFormKue({
   }
 
   const galat = { ...state.galat, ...galatBrowser };
+
+  // [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+  //   Tugas 8 · Jiyad
+  // Browser tidak mengizinkan input file diisi ulang setelah server menolak form, jadi pengguna diingatkan
+  // supaya kue tidak tersimpan tanpa foto yang tadi sudah dipilih.
+  const galatFoto =
+    galat.foto ?? (state.nilai?.adaFoto ? ['Pilih ulang fotonya sebelum menyimpan.'] : undefined);
 
   return (
     <form action={formAction} onSubmit={validasiSebelumKirim} className="space-y-6">
@@ -250,9 +269,46 @@ function IsiFormKue({
             rows={3}
           />
         </KolomForm>
-        <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-          Unggah foto menyusul (Tugas 8)
-        </div>
+        {/* [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman." */}
+        {/*   Tugas 8 · Jiyad */}
+        <KolomForm
+          label="Foto kue"
+          htmlFor="foto"
+          petunjuk="Opsional. Format JPG, PNG, atau WEBP, maksimal 2 MB."
+          galat={galatFoto}
+        >
+          {dataKue && urlFoto && (
+            <div className="mb-2 flex flex-wrap items-center gap-4 rounded-md border bg-muted/30 p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={urlFoto}
+                alt={`Pratinjau foto ${dataKue.namaKue}`}
+                width={96}
+                height={96}
+                className="size-24 rounded-md border object-cover"
+              />
+              <div className="space-y-2 text-xs text-muted-foreground">
+                {dataKue.fotoTipe && dataKue.fotoUkuran != null && (
+                  <p>
+                    {dataKue.fotoTipe} ·{' '}
+                    {Math.max(1, Math.round(dataKue.fotoUkuran / 1024))} KB
+                  </p>
+                )}
+                <TombolHapus
+                  aksiHapus={hapusFotoKue.bind(null, dataKue.idKue)}
+                  namaData={`foto ${dataKue.namaKue}`}
+                />
+              </div>
+            </div>
+          )}
+          <Input
+            id="foto"
+            name="foto"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+            aria-invalid={!!galatFoto}
+          />
+        </KolomForm>
       </section>
 
       <section className="space-y-4 rounded-lg border bg-card p-5">

@@ -20,3 +20,9 @@ next-env.d.ts
 /coverage
 *.pem
 .vercel
+
+# [AI] prompt: "Buat skrip db/sql/07_foto_kue.sql yang menambah kolom tipe, ukuran, dan waktu unggah foto pada tabel kue, perbarui skema Drizzle kue, dan siapkan folder storage/unggahan/kue yang diabaikan git."
+#   Tugas 8 · Jiyad
+# Foto unggahan hanya ada di komputer masing-masing; .gitkeep menjaga foldernya tetap ada di git.
+/storage/unggahan/kue/*
+!/storage/unggahan/kue/.gitkeep

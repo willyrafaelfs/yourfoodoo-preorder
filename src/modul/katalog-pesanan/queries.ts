@@ -5,6 +5,8 @@ import { bulanIniWIB, rentangBulan } from '@/lib/util/waktu-wib';
 
 // [AI] prompt: "Buat query pembaca data kue dan halaman daftar kue di /admin/kue sesuai wireframe W-11 yang menampilkan data langsung dari basis data."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
 // Jumlah bahan dihitung dari resep agar daftar selalu mengikuti data basis data.
 export async function ambilDaftarKue() {
   return db
@@ -13,6 +15,7 @@ export async function ambilDaftarKue() {
       namaKue: kue.namaKue,
       beratGram: kue.beratGram,
       harga: kue.harga,
+      foto: kue.foto,
       statusAktif: kue.statusAktif,
       jumlahBahan: count(resepKue.idResep),
     })
@@ -36,6 +39,9 @@ export async function ambilKueBesertaResep(idKue: number) {
         harga: kue.harga,
         statusAktif: kue.statusAktif,
         foto: kue.foto,
+        fotoTipe: kue.fotoTipe,
+        fotoUkuran: kue.fotoUkuran,
+        fotoDiunggahPada: kue.fotoDiunggahPada,
       },
       resep: {
         idResep: resepKue.idResep,

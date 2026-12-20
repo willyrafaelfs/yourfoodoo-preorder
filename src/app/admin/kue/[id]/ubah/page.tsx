@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { wajibPeran } from '@/lib/auth';
+import { ambilUrlFotoKue } from '@/modul/katalog-pesanan/foto';
 import { FormKue } from '@/modul/katalog-pesanan/komponen/form-kue';
 import { ubahKue } from '@/modul/katalog-pesanan/actions';
 import {
@@ -31,11 +32,17 @@ export default async function HalamanUbahKue({
   if (!dataKue) notFound();
 
   const aksiUbah = ubahKue.bind(null, idKue);
+  const urlFoto = ambilUrlFotoKue(dataKue.foto);
 
   return (
     <>
       <JudulHalaman judul={`Ubah ${dataKue.namaKue}`} />
-      <FormKue aksi={aksiUbah} bahanAktif={bahanAktif} dataKue={dataKue} />
+      <FormKue
+        aksi={aksiUbah}
+        bahanAktif={bahanAktif}
+        dataKue={dataKue}
+        urlFoto={urlFoto}
+      />
     </>
   );
 }
