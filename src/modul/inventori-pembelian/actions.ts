@@ -7,7 +7,7 @@ import { z } from 'zod';
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
 //   Tugas 8 · Gerry
 import { wajibPeran } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { db, type Transaksi } from '@/lib/db';
 import { ambilGalatPg, GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
 // [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
 //   Tugas 8 · Gerry
@@ -477,8 +477,15 @@ function normalisasiInputFormPo(input: unknown): InputFormPoMentah {
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
 //   Tugas 8 · Gerry
 // Validasi server lengkap (B.3): struktur Zod + keberadaan & status aktif di DB + duplikasi bahan.
+// [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: aplikasi macet saat banyak PO disimpan bersamaan; PO dengan supplier nonaktif tidak bisa diubah)
+//   Tugas 8 · Willy
+// `koneksi` diisi `tx` bila dipanggil di dalam transaksi. Memakai `db` di sana meminta koneksi kedua; bila semua
+// koneksi pool sedang dipegang transaksi yang saling menunggu, seluruh aplikasi ikut berhenti.
+// `poLama`: supplier dan bahan yang sudah ada di PO tetap boleh dipakai walaupun kini nonaktif.
 async function validasiFormPoServer(
   mentah: InputFormPoMentah,
+  koneksi: typeof db | Transaksi = db,
+  poLama: { idSupplier: number | null; idBahan: number[] } = { idSupplier: null, idBahan: [] },
 ): Promise<{ data?: DataFormPo; galat?: Record<string, string[]>; pesan?: string }> {
   const galat: Record<string, string[]> = {};
   const hasil = skemaFormPo.safeParse(mentah);
@@ -496,12 +503,12 @@ async function validasiFormPoServer(
   // Periksa keberadaan & status aktif supplier di basis data
   const idSup = ubahKeId(mentah.idSupplier);
   if (idSup !== null) {
-    const [sup] = await db
-      .select({ idSupplier: supplier.idSupplier })
+    const [sup] = await koneksi
+      .select({ statusAktif: supplier.statusAktif })
       .from(supplier)
-      .where(and(eq(supplier.idSupplier, idSup), eq(supplier.statusAktif, true)))
+      .where(eq(supplier.idSupplier, idSup))
       .limit(1);
-    if (!sup) {
+    if (!sup || (!sup.statusAktif && idSup !== poLama.idSupplier)) {
       galat.idSupplier = ['Pilih supplier yang masih aktif.'];
     }
   } else if (!galat.idSupplier) {
@@ -513,27 +520,35 @@ async function validasiFormPoServer(
     .map((item) => ubahKeId(item.idBahan))
     .filter((id): id is number => id !== null);
 
-  const petaBahanAktif = new Map<number, string>();
+  const petaBahan = new Map<number, { namaBahan: string; statusAktif: boolean }>();
   if (daftarIdBahan.length > 0) {
-    const barisBahan = await db
-      .select({ idBahan: bahanBaku.idBahan, namaBahan: bahanBaku.namaBahan })
+    const barisBahan = await koneksi
+      .select({
+        idBahan: bahanBaku.idBahan,
+        namaBahan: bahanBaku.namaBahan,
+        statusAktif: bahanBaku.statusAktif,
+      })
       .from(bahanBaku)
-      .where(
-        and(inArray(bahanBaku.idBahan, daftarIdBahan), eq(bahanBaku.statusAktif, true)),
-      );
+      .where(inArray(bahanBaku.idBahan, daftarIdBahan));
     for (const b of barisBahan) {
-      petaBahanAktif.set(b.idBahan, b.namaBahan);
+      petaBahan.set(b.idBahan, { namaBahan: b.namaBahan, statusAktif: b.statusAktif });
     }
   }
 
   const bahanSudahDipilih = new Set<number>();
+  const idBahanPoLamaSet = new Set(poLama.idBahan);
   for (let i = 0; i < mentah.items.length; i++) {
     const baris = mentah.items[i];
     const idBahan = ubahKeId(baris.idBahan);
-    const namaBahan = idBahan ? petaBahanAktif.get(idBahan) : undefined;
+    const bahan = idBahan ? petaBahan.get(idBahan) : undefined;
+    const namaBahan = bahan?.namaBahan;
     const labelBaris = namaBahan ?? `baris ${i + 1}`;
 
-    if (!idBahan || !namaBahan) {
+    if (
+      !idBahan ||
+      !bahan ||
+      (!bahan.statusAktif && !idBahanPoLamaSet.has(idBahan))
+    ) {
       galat[`items.${i}.idBahan`] = [`Pilih bahan aktif pada baris ${i + 1}.`];
     } else if (bahanSudahDipilih.has(idBahan)) {
       galat[`items.${i}.idBahan`] = [`${namaBahan} dipilih dua kali.`];
@@ -642,17 +657,11 @@ export async function ubahPO(
   //   Tugas 8 · Gerry
   await wajibPeran('admin');
   const mentah = normalisasiInputFormPo(input);
-  const valid = await validasiFormPoServer(mentah);
-  if (!valid.data) {
-    return {
-      berhasil: false,
-      pesan: valid.pesan,
-      galat: valid.galat,
-    };
-  }
 
   try {
-    const data = valid.data;
+    // [AI] prompt: "Izinkan edit PO lama tetap memakai bahan yang sudah nonaktif hanya jika bahan itu memang ada pada detail PO saat ini."
+    //   Tugas 8 · Gerry
+    let galatValidasi: { pesan?: string; galat?: Record<string, string[]> } | undefined;
     await db.transaction(async (tx) => {
       const [po] = await tx
         .select()
@@ -669,6 +678,19 @@ export async function ubahPO(
           `PO ${po.nomor} sudah berstatus "${po.status}" dan tidak dapat diubah.`,
         );
       }
+      const detailLama = await tx
+        .select({ idBahan: detailPembelian.idBahan })
+        .from(detailPembelian)
+        .where(eq(detailPembelian.idPembelian, po.idPembelian));
+      const valid = await validasiFormPoServer(mentah, tx, {
+        idSupplier: po.idSupplier,
+        idBahan: detailLama.map((item) => item.idBahan),
+      });
+      if (!valid.data) {
+        galatValidasi = { pesan: valid.pesan, galat: valid.galat };
+        return;
+      }
+      const data = valid.data;
       // [AI] prompt: "Perbaiki batas tanggal PO agar tambah tetap maksimal 30 hari, sedangkan ubah boleh mempertahankan tanggal lama yang sama."
       //   Tugas 8 · Gerry
       if (!tanggalPoBolehDipakai(data.tanggal, po.tanggal)) {
@@ -701,6 +723,13 @@ export async function ubahPO(
         })),
       );
     });
+    if (galatValidasi) {
+      return {
+        berhasil: false,
+        pesan: galatValidasi.pesan,
+        galat: galatValidasi.galat,
+      };
+    }
   } catch (e) {
     return {
       berhasil: false,
@@ -770,9 +799,30 @@ export async function terimaPO(
   const admin = await wajibPeran('admin');
   const hasil = skemaTerimaPo.safeParse(input);
   if (!hasil.success) {
+    // [AI] prompt: "Sebut nama bahan atau nomor baris pada galat validasi penerimaan PO."
+    //   Tugas 8 · Gerry
+    const itemsInput =
+      typeof input === 'object' && input !== null && 'items' in input && Array.isArray(input.items)
+        ? input.items
+        : [];
+    // [AI] prompt: "Sebut nama bahan atau nomor baris pada galat validasi penerimaan PO."
+    //   Tugas 8 · Gerry
+    const pesan = hasil.error.issues
+      .map((issue) => {
+        const indeksItem = issue.path[0] === 'items' ? issue.path[1] : undefined;
+        if (typeof indeksItem !== 'number') return issue.message;
+        const itemInput = itemsInput[indeksItem];
+        const namaBahan =
+          typeof itemInput === 'object' && itemInput !== null && 'namaBahan' in itemInput &&
+          typeof itemInput.namaBahan === 'string'
+            ? itemInput.namaBahan
+            : `Baris ${indeksItem + 1}`;
+        return `${namaBahan}: ${issue.message}`;
+      })
+      .join(' ');
     return {
       berhasil: false,
-      pesan: hasil.error.issues[0]?.message ?? 'Periksa kembali isian penerimaan PO.',
+      pesan: pesan || 'Periksa kembali isian penerimaan PO.',
       galat: z.flattenError(hasil.error).fieldErrors,
     };
   }

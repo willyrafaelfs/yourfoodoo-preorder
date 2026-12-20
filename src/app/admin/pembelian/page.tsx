@@ -44,7 +44,11 @@ export default async function HalamanDaftarPembelian({
         }
       />
       <PesanHalaman pesan={pesan} />
-      <form method="get" className="mb-5 flex flex-wrap items-end gap-3">
+      <form
+        key={`${filter.jenis ?? ''}:${filter.status ?? ''}`}
+        method="get"
+        className="mb-5 flex flex-wrap items-end gap-3"
+      >
         <div className="w-full max-w-48">
           <label htmlFor="jenis" className="mb-1 block text-sm font-medium">Jenis</label>
           <Pilihan id="jenis" name="jenis" defaultValue={filter.jenis ?? ''}>

@@ -38,11 +38,9 @@ export function FormSupplier({
 }: PropsFormSupplier) {
   const [state, aksiForm] = useActionState(aksi, HASIL_AWAL);
   const [galatBrowser, setGalatBrowser] = useState<HasilAksi['galat']>();
-  const [statusAktif, setStatusAktif] = useState<boolean>(
-    state.nilai?.statusAktif
-      ? state.nilai.statusAktif === 'true'
-      : (data?.statusAktif ?? true),
-  );
+  // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server)
+  //   Tugas 8 · Willy
+  const statusAwal = state.nilai ? state.nilai.statusAktif === 'true' : (data?.statusAktif ?? true);
   const galat = galatBrowser ?? state.galat;
 
   function periksaSebelumKirim(e: FormEvent<HTMLFormElement>) {
@@ -134,15 +132,16 @@ export function FormSupplier({
       </KolomForm>
 
       <div className="flex items-center gap-2.5">
-        <input
-          type="hidden"
-          name="statusAktif"
-          value={statusAktif ? 'true' : 'false'}
-        />
+        {/* [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: isian form kembali ke awal setelah ditolak server) */}
+        {/*   Tugas 8 · Willy */}
+        {/* React 19 mereset form setelah action; key memasang ulang centang dengan nilai yang terakhir dikirim.
+            Tanpa itu, centang yang dimatikan menyala lagi dan data tersimpan aktif tanpa disadari. */}
         <Checkbox
+          key={state.nilai?.statusAktif}
           id="statusAktif"
-          checked={statusAktif}
-          onCheckedChange={(centang) => setStatusAktif(centang === true)}
+          name="statusAktif"
+          value="true"
+          defaultChecked={statusAwal}
         />
         <Label htmlFor="statusAktif">Supplier aktif (tampil di pilihan form)</Label>
       </div>
