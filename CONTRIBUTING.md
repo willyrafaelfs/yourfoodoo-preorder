@@ -56,12 +56,56 @@ Boleh membaca tabel mana pun. Menulis ke tabel milik anggota lain hanya lewat fu
 | Ubah stok bahan (`bahan_baku.stok_saat_ini`) | `ubahStokBahan(tx, idBahan, selisih)` | Gerry |
 | Catat mutasi stok (`riwayat_stok`), memanggil `ubahStokBahan()` | `catatMutasiStok(tx, idBahan, jumlah, jenis, sumber)` dengan `sumber = { dicatatOleh, idPesanan?, idPembelian?, keterangan? }` | Adelio |
 | Kebutuhan bahan dari pesanan | `ambilKebutuhanBahan(tanggalMulai)` | Jiyad |
-| Sesi dan peran | `auth()`, `wajibPeran(peran)`, `ambilProfil(id)` | Willy |
+| Sesi dan peran | `wajibPeran(...peran)`, `wajibPeranApi(...peran)`, `ambilPenggunaMasuk()` (lihat bagian berikut) | Willy |
 
 <!-- [AI] prompt: "Tulis AGENTS.md, docs/POLA-CRUD.md, dan README.md yang menjadi aturan bersama agar keempat modul dibangun dengan pola, tampilan, dan konvensi yang sama." -->
 `tx` adalah objek transaksi Drizzle (tipe `Transaksi` dari `@/lib/db`), sehingga perubahan stok ikut
 dibatalkan bila langkah lain dalam transaksi yang sama gagal. `selisih` dan `jumlah` bernilai positif untuk
 stok masuk dan negatif untuk stok keluar.
+
+<!-- [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran." · Tugas 8 · Willy -->
+## Autentikasi dan hak akses
+
+Sebelum memakai, jalankan `db/sql/06_sesi.sql` di basis data lokalmu dan `npm install`.
+Setiap halaman dan setiap Server Action di `/admin` dan `/dapur` wajib mengecek peran sendiri, di baris paling atas.
+
+Halaman (`page.tsx`):
+
+```tsx
+import { wajibPeran } from '@/lib/auth';
+
+export default async function HalamanDaftarKue() {
+  await wajibPeran('admin'); // boleh lebih dari satu: wajibPeran('admin', 'staf_dapur')
+  const daftar = await ambilDaftarKue();
+  // ...
+}
+```
+
+Server Action (`actions.ts`), di luar `try/catch`:
+
+```ts
+export async function tambahPenyesuaian(_stateSebelum: HasilAksi, formData: FormData): Promise<HasilAksi> {
+  const staf = await wajibPeran('staf_dapur');
+  // ... validasi Zod ...
+  try {
+    // dicatatOleh: staf.idPengguna  → menggantikan ambilPenggunaSementara()
+  } catch (e) { /* ... */ }
+}
+```
+
+Route Handler (`route.ts`, endpoint JSON):
+
+```ts
+import { wajibPeranApi } from '@/lib/auth';
+
+export async function GET() {
+  const hasil = await wajibPeranApi('admin');
+  if (hasil instanceof Response) return hasil; // 401 belum masuk, 403 tidak berhak
+  return Response.json({ dibukaOleh: hasil.nama });
+}
+```
+
+Cara menguji: buka URL-nya tanpa login (harus ke `/masuk`), lalu dengan peran yang salah (harus ke `/tidak-berhak`).
 
 ## Komentar kode bantuan AI (Buku Panduan Bab 8)
 

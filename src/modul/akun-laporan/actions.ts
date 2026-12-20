@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { ambilPenggunaSementara } from '@/lib/auth';
+import { wajibPeran } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
 import { pengeluaranOperasional } from '@/lib/db/skema';
@@ -32,8 +32,12 @@ function ambilIsianForm(formData: FormData): Record<string, string> {
 }
 
 // [AI] prompt: "Buat halaman /admin/pengeluaran/baru berisi form catat pengeluaran dengan validasi di browser, serta Server Action tambahPengeluaran yang menyimpan data ke basis data."
-// Alur: validasi ulang di server → INSERT → kembali ke daftar pada bulan data baru.
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
+// Alur: cek peran → validasi ulang di server → INSERT → kembali ke daftar pada bulan data baru.
 export async function tambahPengeluaran(_stateSebelum: HasilAksi, formData: FormData): Promise<HasilAksi> {
+  // Server Action bisa dipanggil langsung tanpa membuka halamannya, jadi peran dicek lagi di sini.
+  const admin = await wajibPeran('admin');
   const nilai = ambilIsianForm(formData);
 
   // Validasi browser bisa dilewati (misalnya lewat DevTools), jadi server memeriksa ulang dengan skema yang sama.
@@ -48,9 +52,6 @@ export async function tambahPengeluaran(_stateSebelum: HasilAksi, formData: Form
   }
 
   try {
-    // SEMENTARA sampai login Tugas 8: pencatat = admin aktif pertama.
-    const admin = await ambilPenggunaSementara('admin');
-
     // Setara SQL: INSERT INTO pengeluaran_operasional (tanggal, kategori, deskripsi, nominal, dicatat_oleh)
     //             VALUES ($1, $2, $3, $4, $5);   -- id_pengeluaran dan created_at diisi basis data
     await db.insert(pengeluaranOperasional).values({
@@ -58,7 +59,7 @@ export async function tambahPengeluaran(_stateSebelum: HasilAksi, formData: Form
       kategori: hasil.data.kategori,
       deskripsi: hasil.data.deskripsi,
       nominal: String(hasil.data.nominal), // kolom NUMERIC dikirim sebagai string
-      dicatatOleh: admin.idPengguna,
+      dicatatOleh: admin.idPengguna, // dari sesi di server, bukan dari form, jadi tidak bisa dipalsukan
     });
   } catch (e) {
     return { berhasil: false, pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT), nilai };
@@ -71,6 +72,8 @@ export async function tambahPengeluaran(_stateSebelum: HasilAksi, formData: Form
 }
 
 // [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
 // Id diikat lewat ubahPengeluaran.bind(null, id) di halaman ubah, sehingga parameter pertama adalah id
 // dan dua parameter berikutnya diisi useActionState seperti biasa.
 export async function ubahPengeluaran(
@@ -78,6 +81,7 @@ export async function ubahPengeluaran(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  await wajibPeran('admin');
   const nilai = ambilIsianForm(formData);
 
   // Nilai yang diikat dengan bind tetap dikirim lewat browser, jadi diperiksa ulang di sini.
@@ -125,10 +129,14 @@ export async function ubahPengeluaran(
 }
 
 // [AI] prompt: "Tambahkan aksi hapus pengeluaran operasional dengan dialog konfirmasi yang memperbarui daftar dan total setelah berhasil."
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
 // Dipanggil TombolHapus sesudah admin menekan "Hapus" di dialog konfirmasi. Tidak redirect:
 // hasilnya ditampilkan sebagai toast, sedangkan revalidatePath membuat daftar dan total dimuat ulang.
 // Tidak ada tabel lain yang merujuk pengeluaran_operasional, jadi baris bisa langsung dihapus.
 export async function hapusPengeluaran(idPengeluaran: number): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
   // Id terikat lewat bind dan bisa diubah di browser, jadi diperiksa ulang.
   const id = ubahKeIdPengeluaran(idPengeluaran);
   if (id === null) {
