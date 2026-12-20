@@ -4,19 +4,22 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { ambilPenggunaSementara } from '@/lib/auth';
-import { db, type Transaksi } from '@/lib/db';
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+//   Tugas 8 · Gerry
+import { wajibPeran } from '@/lib/auth';
+import { db } from '@/lib/db';
 import { ambilGalatPg, GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
+// [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
+//   Tugas 8 · Gerry
+import { catatMutasiStok } from '@/modul/pembayaran-produksi/stok';
 import {
   bahanBaku,
   detailPembelian,
   pembelianBahan,
-  riwayatStok,
   supplier,
 } from '@/lib/db/skema';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { buatNomorPoBerikutnya, simpanDenganNomorPo } from './nomor';
-import { ubahStokBahan } from './stok';
 import {
   type DataFormPo,
   skemaBahan,
@@ -71,6 +74,9 @@ export async function tambahSupplier(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const nilai = ambilIsianSupplier(formData);
   const hasil = skemaSupplier.safeParse(nilai);
   if (!hasil.success) {
@@ -111,6 +117,9 @@ export async function ubahSupplier(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const nilai = ambilIsianSupplier(formData);
   const id = ubahKeId(idSupplier);
   if (id === null) {
@@ -164,6 +173,9 @@ export async function ubahSupplier(
 // [AI] prompt: "Tambahkan aksi hapus supplier dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila supplier masih dirujuk bahan baku atau pembelian."
 // Tugas 7 · Gerry
 export async function hapusSupplier(idSupplier: number): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const id = ubahKeId(idSupplier);
   if (id === null) {
     return { berhasil: false, pesan: 'Data supplier tidak ditemukan.' };
@@ -209,6 +221,9 @@ export async function ubahStatusSupplier(
   idSupplier: number,
   statusAktifBaru: boolean,
 ) {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const id = ubahKeId(idSupplier);
   if (id !== null) {
     await db
@@ -228,6 +243,9 @@ export async function tambahBahan(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const nilai = ambilIsianBahan(formData);
   const hasil = skemaBahan.safeParse(nilai);
   if (!hasil.success) {
@@ -271,6 +289,9 @@ export async function ubahBahan(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const nilai = ambilIsianBahan(formData);
   const id = ubahKeId(idBahan);
   if (id === null) {
@@ -325,6 +346,9 @@ export async function ubahBahan(
 // [AI] prompt: "Tambahkan aksi hapus bahan baku dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila bahan sudah dipakai resep, pembelian, atau riwayat stok."
 // Tugas 7 · Gerry
 export async function hapusBahan(idBahan: number): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const id = ubahKeId(idBahan);
   if (id === null) {
     return { berhasil: false, pesan: 'Data bahan baku tidak ditemukan.' };
@@ -370,6 +394,9 @@ export async function ubahStatusBahan(
   idBahan: number,
   statusAktifBaru: boolean,
 ) {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const id = ubahKeId(idBahan);
   if (id !== null) {
     await db
@@ -532,7 +559,9 @@ async function validasiFormPoServer(
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
 //   Tugas 8 · Gerry
 export async function tambahPO(input: unknown): Promise<HasilAksi> {
-  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  const admin = await wajibPeran('admin');
   const mentah = normalisasiInputFormPo(input);
   const valid = await validasiFormPoServer(mentah);
   if (!valid.data) {
@@ -545,7 +574,6 @@ export async function tambahPO(input: unknown): Promise<HasilAksi> {
 
   let nomorBaru = '';
   try {
-    const admin = await ambilPenggunaSementara('admin');
     const data = valid.data;
 
     nomorBaru = await simpanDenganNomorPo(async () =>
@@ -593,7 +621,9 @@ export async function ubahPO(
   nomor: string,
   input: unknown,
 ): Promise<HasilAksi> {
-  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const mentah = normalisasiInputFormPo(input);
   const valid = await validasiFormPoServer(mentah);
   if (!valid.data) {
@@ -661,7 +691,9 @@ export async function ubahPO(
 // [AI] prompt: "Buat halaman detail PO /admin/pembelian/[nomor], form ubah PO, dan aksi hapus PO yang hanya berlaku untuk status dipesan, masing-masing dalam transaksi dengan penguncian baris."
 //   Tugas 8 · Gerry
 export async function hapusPO(nomor: string): Promise<HasilAksi> {
-  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   try {
     await db.transaction(async (tx) => {
       const [po] = await tx
@@ -702,33 +734,15 @@ export async function hapusPO(nomor: string): Promise<HasilAksi> {
   return { berhasil: true, pesan: `PO ${nomor} berhasil dihapus.` };
 }
 
-// TODO (setelah PR Adelio masuk ke dev): ganti dengan catatMutasiStok() dari '@/modul/pembayaran-produksi/stok'.
-async function catatMutasiMasukSementara(
-  tx: Transaksi,
-  idBahan: number,
-  jumlah: string,
-  idPembelian: number,
-  dicatatOleh: number,
-) {
-  const stokSesudah = await ubahStokBahan(tx, idBahan, jumlah);
-  await tx.insert(riwayatStok).values({
-    idBahan,
-    jenis: 'masuk_pembelian',
-    jumlah,
-    stokSesudah,
-    idPembelian,
-    dicatatOleh,
-    keterangan: null,
-  });
-}
-
 // [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
 //   Tugas 8 · Gerry
 export async function terimaPO(
   nomor: string,
   input: unknown,
 ): Promise<HasilAksi> {
-  // TODO (Langkah 6): ganti ke wajibPeran('admin') setelah PR autentikasi Willy masuk ke dev.
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  const admin = await wajibPeran('admin');
   const hasil = skemaTerimaPo.safeParse(input);
   if (!hasil.success) {
     return {
@@ -739,7 +753,6 @@ export async function terimaPO(
   }
 
   try {
-    const admin = await ambilPenggunaSementara('admin');
     const { tanggalDiterima, ongkirSupplier, items } = hasil.data;
 
     await db.transaction(async (tx) => {
@@ -806,12 +819,12 @@ export async function terimaPO(
           );
 
         if (item.qtyDiterima > 0) {
-          await catatMutasiMasukSementara(
+          await catatMutasiStok(
             tx,
             item.idBahan,
             qtyStr,
-            po.idPembelian,
-            admin.idPengguna,
+            'masuk_pembelian',
+            { dicatatOleh: admin.idPengguna, idPembelian: po.idPembelian },
           );
           await tx
             .update(bahanBaku)

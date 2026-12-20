@@ -9,6 +9,9 @@ import {
   ambilDaftarPembelian,
   tentukanFilterPembelian,
 } from '@/modul/inventori-pembelian/queries';
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+//   Tugas 8 · Gerry
+import { wajibPeran } from '@/lib/auth';
 
 // [AI] prompt: "Buat query daftar pembelian bahan dengan supplier, jumlah item, dan total, lalu halaman /admin/pembelian sesuai wireframe W-14 dengan filter jenis dan status."
 //   Tugas 8 · Gerry
@@ -19,6 +22,9 @@ export const metadata = { title: 'Pembelian bahan' };
 export default async function HalamanDaftarPembelian({
   searchParams,
 }: PageProps<'/admin/pembelian'>) {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const { jenis, status, pesan } = await searchParams;
   const filter = tentukanFilterPembelian(jenis, status);
   const daftar = await ambilDaftarPembelian(filter);

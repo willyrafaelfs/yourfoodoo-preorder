@@ -10,6 +10,9 @@ import {
   ambilDetailPembelianByNomor,
   ambilSupplierAktifUntukPilihan,
 } from '@/modul/inventori-pembelian/queries';
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+//   Tugas 8 · Gerry
+import { wajibPeran } from '@/lib/auth';
 
 // [AI] prompt: "Buat halaman detail PO /admin/pembelian/[nomor], form ubah PO, dan aksi hapus PO yang hanya berlaku untuk status dipesan, masing-masing dalam transaksi dengan penguncian baris."
 //   Tugas 8 · Gerry
@@ -20,6 +23,9 @@ export const metadata = { title: 'Ubah purchase order' };
 export default async function HalamanUbahPo({
   params,
 }: PageProps<'/admin/pembelian/[nomor]/ubah'>) {
+  // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
+  //   Tugas 8 · Gerry
+  await wajibPeran('admin');
   const { nomor } = await params;
   const detail = await ambilDetailPembelianByNomor(nomor);
   if (!detail) notFound();
