@@ -302,3 +302,29 @@ export async function ambilDaftarPembayaran(status: FilterStatusVerifikasi) {
       desc(pembayaran.idPembayaran),
     );
 }
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
+//   Tugas 8 · Adelio
+// Satu pembayaran untuk halaman verifikasi. Rincian pesanannya diambil terpisah lewat ambilTagihanPesanan.
+// Setara SQL: SELECT b.*, ps.kode_pesanan, u.nama FROM pembayaran b JOIN pesanan ps ...
+//             LEFT JOIN pengguna u ON b.diverifikasi_oleh = u.id_pengguna WHERE b.id_pembayaran = $1;
+export async function ambilPembayaranById(idPembayaran: number) {
+  const [baris] = await db
+    .select({
+      idPembayaran: pembayaran.idPembayaran,
+      kodePesanan: pesanan.kodePesanan,
+      jenis: pembayaran.jenis,
+      nominal: pembayaran.nominal,
+      waktuLapor: pembayaran.waktuLapor,
+      statusVerifikasi: pembayaran.statusVerifikasi,
+      waktuVerifikasi: pembayaran.waktuVerifikasi,
+      catatan: pembayaran.catatan,
+      namaPemverifikasi: pengguna.nama,
+    })
+    .from(pembayaran)
+    .innerJoin(pesanan, eq(pembayaran.idPesanan, pesanan.idPesanan))
+    .leftJoin(pengguna, eq(pembayaran.diverifikasiOleh, pengguna.idPengguna))
+    .where(eq(pembayaran.idPembayaran, idPembayaran))
+    .limit(1);
+  return baris ?? null;
+}

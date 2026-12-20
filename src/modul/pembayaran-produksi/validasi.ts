@@ -233,3 +233,11 @@ export const LABEL_STATUS_VERIFIKASI: Record<StatusVerifikasi, string> = {
 //   Tugas 8 · Adelio
 // Data laporan bayar setelah lolos validasi: kode huruf besar, nominal sudah number.
 export type DataPembayaran = z.infer<typeof skemaPembayaran>;
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
+//   Tugas 8 · Adelio
+// Id dari URL atau bind bisa berisi apa saja. Null berarti "tidak ditemukan", bukan galat server.
+export function ubahKeIdPembayaran(nilai: string | number): number | null {
+  const id = ubahKeIdRiwayat(nilai); // aturan angkanya sama, hanya batas atas kolomnya berbeda (INTEGER)
+  return id !== null && id <= ID_MAKSIMUM ? id : null;
+}

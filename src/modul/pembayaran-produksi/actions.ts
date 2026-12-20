@@ -1,6 +1,6 @@
 'use server';
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import { formatAngka } from '@/lib/util/format-angka';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
-import { ubahStatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
+import { ubahStatusPesanan, type StatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
 import { ambilTagihanPesanan } from './queries';
 import { catatMutasiStok } from './stok';
 import {
@@ -24,6 +24,8 @@ import {
   skemaPembayaran,
   skemaPenyesuaian,
   skemaUbahPenyesuaian,
+  skemaVerifikasi,
+  ubahKeIdPembayaran,
   ubahKeIdRiwayat,
   type DataPembayaran,
 } from './validasi';
@@ -458,4 +460,143 @@ export async function tambahPembayaran(_stateSebelum: HasilAksi, formData: FormD
 
   revalidatePath('/admin/verifikasi');
   redirect('/admin/verifikasi?pesan=ditambah');
+}
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
+//   Tugas 8 · Adelio
+// Dipakai verifikasi dan hapus. Baris pembayaran dan pesanannya dikunci sampai transaksi selesai, jadi bila
+// dua admin memproses laporan yang sama, yang kedua menunggu lalu melihat hasil yang pertama.
+async function kunciPembayaran(tx: Transaksi, idPembayaran: number) {
+  // Setara SQL: SELECT ... FROM pembayaran b JOIN pesanan ps ON b.id_pesanan = ps.id_pesanan
+  //             WHERE b.id_pembayaran = $1 FOR UPDATE;
+  const [baris] = await tx
+    .select({
+      idPesanan: pembayaran.idPesanan,
+      jenis: pembayaran.jenis,
+      statusVerifikasi: pembayaran.statusVerifikasi,
+      statusPesanan: pesanan.statusPesanan,
+    })
+    .from(pembayaran)
+    .innerJoin(pesanan, eq(pembayaran.idPesanan, pesanan.idPesanan))
+    .where(eq(pembayaran.idPembayaran, idPembayaran))
+    .for('update');
+
+  if (!baris) throw new GalatAplikasi('PEMBAYARAN_TIDAK_ADA', 'Data pembayaran tidak ditemukan.');
+  return { ...baris, statusPesanan: baris.statusPesanan as StatusPesanan };
+}
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
+//   Tugas 8 · Adelio
+// Laporan DP atau lunas yang ditolak atau dihapus membuat pesanan kembali menunggu pembayaran.
+// Pelunasan tidak, karena pesanannya sudah terkonfirmasi. Pesanan yang sudah dibatalkan juga dibiarkan,
+// supaya laporannya tetap bisa ditolak atau dihapus.
+async function kembalikanPesanan(tx: Transaksi, laporan: Awaited<ReturnType<typeof kunciPembayaran>>) {
+  if (laporan.jenis !== 'pelunasan' && laporan.statusPesanan === 'menunggu_verifikasi') {
+    await ubahStatusPesanan(tx, laporan.idPesanan, 'menunggu_pembayaran');
+  }
+}
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
+//   Tugas 8 · Adelio
+// Menerima atau menolak laporan bayar. Status pembayaran dan status pesanan berubah dalam satu transaksi.
+export async function verifikasiPembayaran(
+  idPembayaran: number,
+  _stateSebelum: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const admin = await wajibPeran('admin');
+
+  const nilai = {
+    keputusan: String(formData.get('keputusan') ?? ''),
+    catatan: String(formData.get('catatan') ?? ''),
+  };
+  const id = ubahKeIdPembayaran(idPembayaran);
+  if (id === null) return { berhasil: false, pesan: 'Data pembayaran tidak ditemukan.', nilai };
+
+  const hasil = skemaVerifikasi.safeParse(nilai);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai,
+    };
+  }
+  const sudahDiterima = hasil.data.keputusan === 'terima';
+
+  try {
+    await db.transaction(async (tx) => {
+      const laporan = await kunciPembayaran(tx, id);
+      if (laporan.statusVerifikasi !== 'menunggu') {
+        throw new GalatAplikasi('SUDAH_DIVERIFIKASI', 'Pembayaran ini sudah diverifikasi sebelumnya.');
+      }
+      if (sudahDiterima && laporan.statusPesanan === 'dibatalkan') {
+        throw new GalatAplikasi(
+          'PESANAN_DIBATALKAN',
+          'Pesanan sudah dibatalkan, jadi pembayarannya tidak bisa diterima. Tolak laporan ini dengan catatan.',
+        );
+      }
+
+      // Setara SQL: UPDATE pembayaran SET status_verifikasi = $1, diverifikasi_oleh = $2,
+      //             waktu_verifikasi = now(), catatan = $3 WHERE id_pembayaran = $4;
+      await tx
+        .update(pembayaran)
+        .set({
+          statusVerifikasi: sudahDiterima ? 'diterima' : 'ditolak',
+          diverifikasiOleh: admin.idPengguna, // dari sesi, bukan dari form
+          waktuVerifikasi: sql`now()`,
+          // Drizzle melewati kolom undefined: catatan lama tidak terhapus bila admin tidak menulis apa-apa.
+          catatan: hasil.data.catatan || undefined,
+        })
+        .where(eq(pembayaran.idPembayaran, id));
+
+      if (!sudahDiterima) {
+        await kembalikanPesanan(tx, laporan);
+      } else if (laporan.jenis === 'pelunasan') {
+        // Status pesanan tetap; yang berubah hanya status pembayarannya.
+        await ubahStatusPesanan(tx, laporan.idPesanan, laporan.statusPesanan, { statusPembayaran: 'lunas' });
+      } else {
+        await ubahStatusPesanan(tx, laporan.idPesanan, 'terkonfirmasi', {
+          statusPembayaran: laporan.jenis === 'dp' ? 'dp' : 'lunas',
+        });
+      }
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e), nilai };
+  }
+
+  revalidatePath('/admin/verifikasi');
+  redirect('/admin/verifikasi?pesan=status');
+}
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
+//   Tugas 8 · Adelio
+// Hanya untuk laporan salah input yang masih menunggu. Pembayaran yang sudah diverifikasi adalah catatan uang,
+// jadi tidak boleh hilang.
+export async function hapusPembayaran(idPembayaran: number): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
+  const id = ubahKeIdPembayaran(idPembayaran);
+  if (id === null) return { berhasil: false, pesan: 'Data pembayaran tidak ditemukan.' };
+
+  try {
+    await db.transaction(async (tx) => {
+      const laporan = await kunciPembayaran(tx, id);
+      if (laporan.statusVerifikasi !== 'menunggu') {
+        throw new GalatAplikasi(
+          'SUDAH_DIVERIFIKASI',
+          'Pembayaran yang sudah diverifikasi tidak bisa dihapus.',
+        );
+      }
+      // Setara SQL: DELETE FROM pembayaran WHERE id_pembayaran = $1;
+      await tx.delete(pembayaran).where(eq(pembayaran.idPembayaran, id));
+      await kembalikanPesanan(tx, laporan);
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+
+  // Tidak redirect: hasilnya ditampilkan TombolHapus lewat toast.
+  revalidatePath('/admin/verifikasi');
+  return { berhasil: true, pesan: 'Laporan bayar dihapus.' };
 }

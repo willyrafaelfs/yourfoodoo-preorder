@@ -1,4 +1,6 @@
+import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -8,8 +10,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { BarisKosong } from '@/components/umum/baris-kosong';
+import { TombolHapus } from '@/components/umum/tombol-hapus';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import { formatTanggal, formatWaktu } from '@/lib/util/waktu-wib';
+import { hapusPembayaran } from '../actions';
 import type { ambilDaftarPembayaran } from '../queries';
 import {
   LABEL_JENIS_PEMBAYARAN,
@@ -21,7 +25,7 @@ import {
 // [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
 //   Tugas 8 · Adelio
 // Kolomnya VARCHAR, tetapi isinya dijamin ck_bayar_status dan ck_bayar_jenis, jadi aman dianggap bertipe khusus.
-function BadgeStatusVerifikasi({ status }: { status: StatusVerifikasi }) {
+export function BadgeStatusVerifikasi({ status }: { status: StatusVerifikasi }) {
   const label = LABEL_STATUS_VERIFIKASI[status];
   if (status === 'diterima') return <Badge className="bg-sukses-latar text-sukses">{label}</Badge>;
   if (status === 'ditolak') return <Badge variant="destructive">{label}</Badge>;
@@ -37,7 +41,7 @@ type PropsTabelPembayaran = {
 
 // [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
 //   Tugas 8 · Adelio
-// Di HP, kolom tambahan disembunyikan dan isinya pindah ke bawah kode pesanan agar tabel tidak perlu digeser.
+// Di HP, kolom tambahan disembunyikan dan isinya pindah ke bawah kode pesanan dan nominal agar tabel tidak perlu digeser.
 export function TabelPembayaran({ daftar, pesanKosong }: PropsTabelPembayaran) {
   return (
     <Table>
@@ -48,14 +52,18 @@ export function TabelPembayaran({ daftar, pesanKosong }: PropsTabelPembayaran) {
           <TableHead className="hidden lg:table-cell">Ambil/kirim</TableHead>
           <TableHead className="hidden sm:table-cell">Jenis</TableHead>
           <TableHead className="text-right">Nominal</TableHead>
-          <TableHead>Status</TableHead>
+          <TableHead className="hidden sm:table-cell">Status</TableHead>
           <TableHead className="hidden lg:table-cell">Diverifikasi oleh</TableHead>
+          {/* [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu." */}
+          {/*   Tugas 8 · Adelio */}
+          <TableHead className="text-right">Aksi</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {daftar.length === 0 && <BarisKosong colSpan={7} pesan={pesanKosong} />}
+        {daftar.length === 0 && <BarisKosong colSpan={8} pesan={pesanKosong} />}
         {daftar.map((baris) => {
           const labelJenis = LABEL_JENIS_PEMBAYARAN[baris.jenis as JenisPembayaran];
+          const badgeStatus = <BadgeStatusVerifikasi status={baris.statusVerifikasi as StatusVerifikasi} />;
           return (
             <TableRow key={baris.idPembayaran}>
               <TableCell className="align-top whitespace-normal">
@@ -77,12 +85,28 @@ export function TabelPembayaran({ daftar, pesanKosong }: PropsTabelPembayaran) {
               <TableCell className="hidden align-top sm:table-cell">{labelJenis}</TableCell>
               <TableCell className="text-right align-top font-medium tabular-nums">
                 {formatRupiah(baris.nominal)}
+                <div className="mt-1 sm:hidden">{badgeStatus}</div>
               </TableCell>
-              <TableCell className="align-top">
-                <BadgeStatusVerifikasi status={baris.statusVerifikasi as StatusVerifikasi} />
-              </TableCell>
+              <TableCell className="hidden align-top sm:table-cell">{badgeStatus}</TableCell>
               <TableCell className="hidden align-top whitespace-normal text-muted-foreground lg:table-cell">
                 {baris.namaPemverifikasi ?? '—'}
+              </TableCell>
+              {/* [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu." */}
+              {/*   Tugas 8 · Adelio */}
+              <TableCell className="text-right align-top">
+                <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                  <Button variant={baris.statusVerifikasi === 'menunggu' ? 'default' : 'ghost'} size="sm" asChild>
+                    <Link href={`/admin/verifikasi/${baris.idPembayaran}`}>
+                      {baris.statusVerifikasi === 'menunggu' ? 'Verifikasi' : 'Detail'}
+                    </Link>
+                  </Button>
+                  {baris.statusVerifikasi === 'menunggu' && (
+                    <TombolHapus
+                      aksiHapus={hapusPembayaran.bind(null, baris.idPembayaran)}
+                      namaData={`laporan ${labelJenis} ${baris.kodePesanan} (${formatRupiah(baris.nominal)})`}
+                    />
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           );
