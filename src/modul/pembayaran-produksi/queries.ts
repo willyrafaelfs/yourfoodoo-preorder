@@ -48,10 +48,16 @@ export async function ambilIdRiwayatTerakhirPerBahan(): Promise<Set<number>> {
   return new Set(baris.map((item) => item.idRiwayat));
 }
 
+// [AI] prompt: "Tambahkan filter bahan lewat ?bahan=<id> dan batasi riwayat penyesuaian menjadi 30 baris terbaru di halaman /dapur/stok."
+// Riwayat terus bertambah, jadi halaman HP cukup memuat yang terbaru.
+export const BATAS_RIWAYAT_TAMPIL = 30;
+
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
 // Mengambil riwayat mutasi bertipe 'penyesuaian' beserta nama bahan dan pencatatnya (urutan terbaru dulu).
-export async function ambilDaftarPenyesuaian() {
+// [AI] prompt: "Tambahkan filter bahan lewat ?bahan=<id> dan batasi riwayat penyesuaian menjadi 30 baris terbaru di halaman /dapur/stok."
+// idBahan kosong = semua bahan.
+export async function ambilDaftarPenyesuaian(idBahan?: number) {
   const daftar = await db
     .select({
       idRiwayat: riwayatStok.idRiwayat,
@@ -67,10 +73,17 @@ export async function ambilDaftarPenyesuaian() {
     .from(riwayatStok)
     .innerJoin(bahanBaku, eq(riwayatStok.idBahan, bahanBaku.idBahan))
     .innerJoin(pengguna, eq(riwayatStok.dicatatOleh, pengguna.idPengguna))
-    .where(eq(riwayatStok.jenis, 'penyesuaian'))
-    .orderBy(desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat));
+    .where(
+      and(
+        eq(riwayatStok.jenis, 'penyesuaian'),
+        idBahan === undefined ? undefined : eq(riwayatStok.idBahan, idBahan),
+      ),
+    )
+    .orderBy(desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat))
+    .limit(BATAS_RIWAYAT_TAMPIL);
 
   // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
+  // Dihitung dari seluruh riwayat_stok, bukan dari baris yang tampil, agar filter dan batas tidak membuka kunci.
   const idTerakhir = await ambilIdRiwayatTerakhirPerBahan();
   return daftar.map((baris) => ({ ...baris, bisaDiubah: idTerakhir.has(baris.idRiwayat) }));
 }

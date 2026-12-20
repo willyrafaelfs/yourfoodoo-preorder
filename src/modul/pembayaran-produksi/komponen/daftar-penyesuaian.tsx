@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { PencilIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -13,31 +14,36 @@ import { TombolHapus } from '@/components/umum/tombol-hapus';
 import { formatAngka } from '@/lib/util/format-angka';
 import { formatWaktu } from '@/lib/util/waktu-wib';
 import { hapusPenyesuaian } from '../actions';
-import type { ambilDaftarPenyesuaian } from '../queries';
+import { BATAS_RIWAYAT_TAMPIL, type ambilDaftarPenyesuaian } from '../queries';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
 type PropsDaftarPenyesuaian = {
   daftar: Awaited<ReturnType<typeof ambilDaftarPenyesuaian>>;
+  // [AI] prompt: "Tambahkan filter bahan lewat ?bahan=<id> dan batasi riwayat penyesuaian menjadi 30 baris terbaru di halaman /dapur/stok."
+  filter: ReactNode; // form filter, dirakit di halaman
 };
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
 // Menampilkan log penyesuaian stok beserta aksi Ubah dan Hapus pada baris yang masih bisa diubah.
-export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
+export function DaftarPenyesuaian({ daftar, filter }: PropsDaftarPenyesuaian) {
   return (
-    <Card>
+    // scroll-mt: judul tidak tertutup menu dapur yang menempel di atas saat membuka #riwayat.
+    <Card id="riwayat" className="scroll-mt-36">
       <CardHeader className="border-b">
         <CardTitle>Riwayat penyesuaian</CardTitle>
         <CardDescription>
-          Catatan koreksi stok, bahan rusak, atau hasil hitung ulang terbaru.
+          Catatan koreksi stok, bahan rusak, atau hasil hitung ulang. Menampilkan
+          paling banyak {BATAS_RIWAYAT_TAMPIL} catatan terbaru.
         </CardDescription>
+        {filter}
       </CardHeader>
 
       <CardContent className="divide-y">
         {daftar.length === 0 ? (
           <p className="py-6 text-center text-muted-foreground">
-            Belum ada riwayat penyesuaian stok.
+            Belum ada riwayat penyesuaian untuk ditampilkan.
           </p>
         ) : (
           daftar.map((item) => {

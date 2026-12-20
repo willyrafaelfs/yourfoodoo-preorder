@@ -5,6 +5,7 @@ import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { PesanHalaman } from '@/components/umum/pesan-halaman';
 import { DaftarPenyesuaian } from '@/modul/pembayaran-produksi/komponen/daftar-penyesuaian';
 import { DaftarStokBahan } from '@/modul/pembayaran-produksi/komponen/daftar-stok-bahan';
+import { FormFilterRiwayat } from '@/modul/pembayaran-produksi/komponen/form-filter-riwayat';
 import {
   ambilDaftarPenyesuaian,
   ambilDaftarStokBahan,
@@ -20,11 +21,15 @@ export const metadata = { title: 'Stok bahan' };
 export default async function HalamanStokDapur({
   searchParams,
 }: PageProps<'/dapur/stok'>) {
-  const [{ pesan }, daftarBahan, daftarPenyesuaian] = await Promise.all([
+  const [{ pesan, bahan }, daftarBahan] = await Promise.all([
     searchParams, // Next.js 16: searchParams adalah Promise
     ambilDaftarStokBahan(),
-    ambilDaftarPenyesuaian(),
   ]);
+
+  // [AI] prompt: "Tambahkan filter bahan lewat ?bahan=<id> dan batasi riwayat penyesuaian menjadi 30 baris terbaru di halaman /dapur/stok."
+  // Dicocokkan dengan daftar bahan, jadi ?bahan=abc atau id yang tidak ada dianggap tanpa filter.
+  const idBahan = daftarBahan.find((item) => String(item.idBahan) === bahan)?.idBahan;
+  const daftarPenyesuaian = await ambilDaftarPenyesuaian(idBahan);
 
   return (
     <div className="space-y-5">
@@ -42,7 +47,10 @@ export default async function HalamanStokDapur({
       />
       <PesanHalaman pesan={pesan} />
       <DaftarStokBahan daftar={daftarBahan} />
-      <DaftarPenyesuaian daftar={daftarPenyesuaian} />
+      <DaftarPenyesuaian
+        daftar={daftarPenyesuaian}
+        filter={<FormFilterRiwayat daftarBahan={daftarBahan} idBahan={idBahan} />}
+      />
     </div>
   );
 }
