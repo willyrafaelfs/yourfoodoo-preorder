@@ -192,3 +192,35 @@ export const skemaKue = z
 
 export type DataKue = z.infer<typeof skemaKue>;
 export type MasukanKue = z.input<typeof skemaKue>;
+
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
+// Batas ini sama dengan ck_kue_foto_ukuran di basis data.
+const UKURAN_FOTO_MAKS = 2 * 1024 * 1024;
+
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
+export const MIME_PER_EKSTENSI: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+};
+
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
+export function ambilEkstensi(namaBerkas: string): string {
+  return namaBerkas.split('.').pop()?.toLowerCase() ?? '';
+}
+
+// [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
+//   Tugas 8 · Jiyad
+// Dipakai browser (sebelum form dikirim) dan server. Isi berkas diperiksa terpisah, hanya di server.
+export function periksaBerkasFoto(berkas: File): string | null {
+  if (!Object.hasOwn(MIME_PER_EKSTENSI, ambilEkstensi(berkas.name))) {
+    return 'Format foto harus JPG, PNG, atau WEBP.';
+  }
+  if (berkas.size === 0) return 'Berkas foto kosong.';
+  if (berkas.size > UKURAN_FOTO_MAKS) return 'Ukuran foto maksimal 2 MB.';
+  return null;
+}
