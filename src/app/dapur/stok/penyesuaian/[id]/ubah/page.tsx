@@ -42,7 +42,7 @@ export default async function HalamanUbahPenyesuaian({
         deskripsi={`Dicatat oleh ${riwayat.namaPencatat} pada ${formatWaktu(riwayat.waktu)}.`}
       />
 
-      {/* [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus) */}
+      {/* [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server." */}
       {!riwayat.bisaDiubah || adalahPembatalan ? (
         <div className="space-y-4">
           <Alert variant="destructive">

@@ -37,7 +37,7 @@ export async function ambilBahanAktifUntukPilihan() {
     .orderBy(asc(bahanBaku.namaBahan));
 }
 
-// [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+// [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
 // SELECT DISTINCT ON (id_bahan) id_riwayat FROM riwayat_stok ORDER BY id_bahan, waktu DESC, id_riwayat DESC;
 // Semua jenis mutasi ikut dihitung: penyesuaian yang sudah disusul produksi atau pembelian bukan lagi yang terakhir.
 export async function ambilIdRiwayatTerakhirPerBahan(): Promise<Set<number>> {
@@ -70,7 +70,7 @@ export async function ambilDaftarPenyesuaian() {
     .where(eq(riwayatStok.jenis, 'penyesuaian'))
     .orderBy(desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat));
 
-  // [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+  // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
   const idTerakhir = await ambilIdRiwayatTerakhirPerBahan();
   return daftar.map((baris) => ({ ...baris, bisaDiubah: idTerakhir.has(baris.idRiwayat) }));
 }
@@ -101,7 +101,7 @@ export async function ambilPenyesuaianById(idRiwayat: number) {
 
   if (!baris) return null;
 
-  // [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+  // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
   const idTerakhir = await ambilIdRiwayatTerakhirPerBahan();
   return { ...baris, bisaDiubah: idTerakhir.has(baris.idRiwayat) };
 }

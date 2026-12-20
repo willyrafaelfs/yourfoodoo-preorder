@@ -104,7 +104,7 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                   <span>{item.namaPencatat}</span>
                 </div>
 
-                {/* [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus) */}
+                {/* [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server." */}
                 {item.bisaDiubah && !adalahPembatalan ? (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Button variant="outline" size="sm" className="h-9" asChild>

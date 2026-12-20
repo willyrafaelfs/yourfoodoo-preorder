@@ -94,7 +94,7 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
     throw new GalatAplikasi('BAHAN_TIDAK_ADA', 'Bahan baku tidak ditemukan.');
   }
 
-  // [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+  // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
   // stok_sesudah membentuk rantai per bahan, jadi mengubah baris lama membuat baris sesudahnya salah.
   // Diperiksa SETELAH bahan dikunci agar tidak ada mutasi lain yang menyusul di antaranya.
   const [terakhir] = await tx

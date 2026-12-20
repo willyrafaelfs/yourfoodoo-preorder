@@ -28,7 +28,7 @@ export const JUMLAH_MAKSIMUM = 99_999;
 export const AWALAN_BATAL = '[Batal #';
 export const AWALAN_KOREKSI = '[Koreksi #';
 
-// [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+// [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
 // Satu kalimat yang sama untuk halaman ubah dan Server Action.
 export const PESAN_PENYESUAIAN_TERKUNCI =
   'Hanya penyesuaian terakhir untuk bahan ini yang bisa diubah atau dihapus, karena sudah ada perubahan stok sesudahnya.';
