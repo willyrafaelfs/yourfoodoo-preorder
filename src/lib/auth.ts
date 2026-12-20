@@ -5,9 +5,8 @@ import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { and, asc, eq, gt, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { GalatAplikasi } from '@/lib/db/galat';
 import { pengguna, sesi } from '@/lib/db/skema';
 
 // [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
@@ -153,36 +152,4 @@ export async function wajibPeranApi(...peran: Peran[]): Promise<PenggunaMasuk | 
     return Response.json({ galat: 'Anda tidak berhak mengakses data ini.' }, { status: 403 });
   }
   return penggunaMasuk;
-}
-
-// [AI] prompt: "Buat utilitas bersama untuk format rupiah, format angka, tanggal WIB, hasil Server Action, penerjemah galat PostgreSQL, dan pengguna sementara sebelum fitur login dibuat di Tugas 8."
-export type PeranStaf = 'admin' | 'staf_dapur';
-
-// [AI] prompt: "Buat utilitas bersama untuk format rupiah, format angka, tanggal WIB, hasil Server Action, penerjemah galat PostgreSQL, dan pengguna sementara sebelum fitur login dibuat di Tugas 8."
-export type PenggunaSementara = {
-  idPengguna: number;
-  nama: string;
-  peran: PeranStaf;
-};
-
-// [AI] prompt: "Buat utilitas bersama untuk format rupiah, format angka, tanggal WIB, hasil Server Action, penerjemah galat PostgreSQL, dan pengguna sementara sebelum fitur login dibuat di Tugas 8."
-// Selama login belum ada, kolom seperti `dicatat_oleh` diisi dengan pengguna aktif pertama
-// (urut id_pengguna) yang berperan sesuai.
-/** @deprecated Sisa Tugas 7, dihapus setelah semua modul pindah ke `wajibPeran()`. Jangan dipakai di kode baru. */
-export async function ambilPenggunaSementara(peran: PeranStaf): Promise<PenggunaSementara> {
-  const [penggunaPertama] = await db
-    .select({ idPengguna: pengguna.idPengguna, nama: pengguna.nama })
-    .from(pengguna)
-    .where(and(eq(pengguna.peran, peran), eq(pengguna.statusAktif, true)))
-    .orderBy(asc(pengguna.idPengguna))
-    .limit(1);
-
-  if (!penggunaPertama) {
-    throw new GalatAplikasi(
-      'PENGGUNA_TIDAK_ADA',
-      `Belum ada pengguna aktif dengan peran ${peran}. Jalankan ulang skrip db/sql Tugas 6.`,
-    );
-  }
-
-  return { ...penggunaPertama, peran };
 }

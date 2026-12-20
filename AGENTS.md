@@ -134,7 +134,6 @@ Sesi disimpan di tabel `sesi`; cookie `yf_sesi` hanya berisi token acak. Semua f
 - Panggil di baris **paling atas**, sebelum membaca data dan **di luar `try/catch`** (`redirect()` melempar error khusus).
 - `src/proxy.ts` dan layout **bukan** pengaman: proxy hanya melihat ada tidaknya cookie, dan layout tidak dijalankan ulang saat berpindah halaman.
 - Kolom seperti `dicatat_oleh` diisi dari hasil `wajibPeran()`, bukan dari form.
-- `ambilPenggunaSementara()` sudah usang; jangan dipakai di kode baru.
 
 Hak akses: `/admin/**` hanya `admin`. `/dapur` dan `/dapur/stok` boleh `admin` dan `staf_dapur`.
 Aksi catat, ubah, dan hapus penyesuaian stok hanya `staf_dapur`. Contoh kode ada di [CONTRIBUTING.md](CONTRIBUTING.md).

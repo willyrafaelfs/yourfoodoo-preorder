@@ -88,7 +88,7 @@ export async function tambahPenyesuaian(_stateSebelum: HasilAksi, formData: Form
   const staf = await wajibPeran('staf_dapur');
   // ... validasi Zod ...
   try {
-    // dicatatOleh: staf.idPengguna  → menggantikan ambilPenggunaSementara()
+    // dicatatOleh: staf.idPengguna  → dari sesi, bukan dari form
   } catch (e) { /* ... */ }
 }
 ```
