@@ -6,6 +6,15 @@ import type { NextConfig } from "next";
 // layout admin/dapur memakai `export const dynamic = 'force-dynamic'` (Langkah 4),
 // dan opsi itu tidak berlaku bila Cache Components aktif.
 const nextConfig: NextConfig = {
+  // [AI] prompt: "Iya, boleh ketiganya, PR #27 dan #28 sudah aku merge" (persetujuan usulan: batas kiriman form di next.config.ts menjadi 4 MB)
+  //   Tugas 8 · Willy
+  // Bawaan Next.js 1 MB, sehingga foto kue 1-2 MB gagal sebelum sampai ke Server Action.
+  // Batas foto yang sebenarnya (2 MB) diperiksa di modul katalog-pesanan.
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "4mb",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {
