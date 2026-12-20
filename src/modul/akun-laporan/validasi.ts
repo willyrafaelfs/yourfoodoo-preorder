@@ -72,3 +72,19 @@ export function ubahKeIdPengeluaran(nilai: string | number): number | null {
   const id = Number(teks);
   return id >= 1 && id <= ID_MAKSIMUM ? id : null;
 }
+
+// [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
+//   Tugas 8 · Willy
+// Skema form login (W-02), dipakai di browser dan di server. Password hanya dicek "terisi": aturan panjang dan
+// isinya berlaku saat akun dibuat, dan di sini hanya akan membantu penebak. Password tidak di-trim karena
+// spasi boleh menjadi bagian password.
+export const skemaMasuk = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase() // email disimpan huruf kecil, jadi "Dewi.Dapur@..." tetap cocok
+    .min(1, { error: 'Email wajib diisi.', abort: true })
+    .max(100, { error: 'Email paling banyak 100 karakter.', abort: true })
+    .pipe(z.email({ error: 'Format email tidak valid, contoh: nama@yourfoodoo.id.' })),
+  password: z.string().min(1, { error: 'Password wajib diisi.' }),
+});
