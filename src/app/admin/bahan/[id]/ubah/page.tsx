@@ -27,11 +27,11 @@ export default async function HalamanUbahBahan({
   const idBahan = ubahKeId(id);
   if (idBahan === null) notFound();
 
-  const [data, daftarSupplierAktif] = await Promise.all([
-    ambilBahanById(idBahan),
-    ambilSupplierAktifUntukPilihan(),
-  ]);
+  const data = await ambilBahanById(idBahan);
   if (!data) notFound();
+  // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: supplier langganan yang nonaktif terhapus saat bahan diubah)
+  //   Tugas 8 · Willy
+  const daftarSupplierAktif = await ambilSupplierAktifUntukPilihan(data.idSupplier);
 
   return (
     <>

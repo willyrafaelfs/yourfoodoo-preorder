@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from 'react';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
+import { unstable_rethrow } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -77,7 +78,7 @@ export function FormPembelian({
       idBahan: String(item.idBahan),
       qtyDipesan: ubahKeIsianAngka(item.qtyDipesan),
       hargaSatuan: ubahKeIsianAngka(item.hargaSatuan),
-    })) ?? [barisAwal(daftarBahan[0])],
+    })) ?? [barisAwal(daftarBahan.find((bahan) => bahan.statusAktif))],
   );
   const [hasilAksi, setHasilAksi] = useState<HasilAksi | null>(null);
   const [sedangSimpan, mulaiTransisi] = useTransition();
@@ -100,7 +101,7 @@ export function FormPembelian({
               qtyDipesan: baris.qtyDipesan || '1',
               hargaSatuan:
                 bahan?.hargaSatuanTerakhir == null
-                  ? '0'
+                  ? ''
                   : ubahKeIsianAngka(bahan.hargaSatuanTerakhir),
             }
           : baris,
@@ -114,14 +115,22 @@ export function FormPembelian({
     e.preventDefault();
     setHasilAksi(null);
     mulaiTransisi(async () => {
-      const hasil = await aksiSimpan({
-        idSupplier,
-        tanggal,
-        caraTerima,
-        catatan,
-        items,
-      });
-      setHasilAksi(hasil);
+      try {
+        const hasil = await aksiSimpan({
+          idSupplier,
+          tanggal,
+          caraTerima,
+          catatan,
+          items,
+        });
+        setHasilAksi(hasil);
+      } catch (error) {
+        unstable_rethrow(error);
+        setHasilAksi({
+          berhasil: false,
+          pesan: 'Koneksi terputus. Isian tetap tersedia; periksa daftar PO sebelum mencoba lagi.',
+        });
+      }
     });
   }
 
@@ -151,9 +160,11 @@ export function FormPembelian({
                 required
               >
                 <option value="">Pilih supplier</option>
+                {/* [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: PO dengan supplier nonaktif tidak bisa diubah) */}
+                {/*   Tugas 8 · Willy */}
                 {daftarSupplier.map((supplier) => (
                   <option key={supplier.idSupplier} value={supplier.idSupplier}>
-                    {supplier.namaToko}
+                    {supplier.namaToko}{!supplier.statusAktif ? ' · nonaktif dari PO lama' : ''}
                   </option>
                 ))}
               </Pilihan>
@@ -205,7 +216,7 @@ export function FormPembelian({
                 variant="outline"
                 size="sm"
                 disabled={items.length >= 20}
-                onClick={() => setItems((sebelumnya) => [...sebelumnya, barisAwal(daftarBahan[0])])}
+                onClick={() => setItems((sebelumnya) => [...sebelumnya, barisAwal(daftarBahan.find((bahan) => bahan.statusAktif))])}
               >
                 <PlusIcon /> Tambah baris
               </Button>
@@ -231,8 +242,12 @@ export function FormPembelian({
                     >
                       <option value="">Pilih bahan</option>
                       {daftarBahan.map((bahan) => (
-                        <option key={bahan.idBahan} value={bahan.idBahan}>
-                          {bahan.namaBahan} ({bahan.satuan})
+                        <option
+                          key={bahan.idBahan}
+                          value={bahan.idBahan}
+                          disabled={!bahan.statusAktif && baris.idBahan !== String(bahan.idBahan)}
+                        >
+                          {bahan.namaBahan} ({bahan.satuan}){!bahan.statusAktif ? ' · nonaktif dari PO lama' : ''}
                         </option>
                       ))}
                     </Pilihan>
@@ -312,7 +327,7 @@ function barisAwal(bahan?: BahanPilihan): BarisItemForm {
     idBahan: bahan ? String(bahan.idBahan) : '',
     qtyDipesan: '1',
     hargaSatuan:
-      bahan?.hargaSatuanTerakhir == null ? '0' : ubahKeIsianAngka(bahan.hargaSatuanTerakhir),
+      bahan?.hargaSatuanTerakhir == null ? '' : ubahKeIsianAngka(bahan.hargaSatuanTerakhir),
   };
 }
 

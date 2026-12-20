@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { unstable_rethrow, useRouter } from 'next/navigation';
 import { CheckCircle2Icon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -94,9 +94,16 @@ export function FormTerimaPo({
       })),
     });
     if (!hasilValidasi.success) {
+      const pesan = hasilValidasi.error.issues
+        .map((issue) => {
+          const indeksItem = issue.path[0] === 'items' ? Number(issue.path[1]) : -1;
+          if (!Number.isInteger(indeksItem) || indeksItem < 0) return issue.message;
+          return `${barisItem[indeksItem]?.namaBahan ?? `Baris ${indeksItem + 1}`}: ${issue.message}`;
+        })
+        .join(' ');
       setHasilAksi({
         berhasil: false,
-        pesan: hasilValidasi.error.issues[0]?.message ?? 'Periksa kembali jumlah penerimaan.',
+        pesan: pesan || 'Periksa kembali jumlah penerimaan.',
       });
       return;
     }
@@ -108,20 +115,32 @@ export function FormTerimaPo({
   //   Tugas 8 · Gerry
   function konfirmasiTerima() {
     mulaiTransisi(async () => {
-      const hasil = await terimaPO(detail.nomor, {
-        tanggalDiterima,
-        ongkirSupplier,
-        items: barisItem.map((item) => ({
-          idDetailPembelian: item.idDetailPembelian,
-          idBahan: item.idBahan,
-          qtyDiterima: item.qtyDiterima,
-          hargaSatuan: item.hargaSatuan,
-        })),
-      });
-      setHasilAksi(hasil);
-      if (hasil.berhasil) {
-        setKonfirmasiTerbuka(false);
-        router.refresh();
+      // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: halaman rusak saat koneksi putus di penerimaan dan hapus PO)
+      //   Tugas 8 · Willy
+      try {
+        const hasil = await terimaPO(detail.nomor, {
+          tanggalDiterima,
+          ongkirSupplier,
+          items: barisItem.map((item) => ({
+            idDetailPembelian: item.idDetailPembelian,
+            idBahan: item.idBahan,
+            namaBahan: item.namaBahan,
+            qtyDiterima: item.qtyDiterima,
+            hargaSatuan: item.hargaSatuan,
+          })),
+        });
+        setHasilAksi(hasil);
+        if (hasil.berhasil) {
+          setKonfirmasiTerbuka(false);
+          router.refresh();
+        }
+      } catch (error) {
+        unstable_rethrow(error); // redirect dari wajibPeran() juga berupa error, jadi diteruskan
+        // Jawaban server tidak sampai, jadi stok bisa saja sudah bertambah. Admin perlu memeriksa dulu.
+        setHasilAksi({
+          berhasil: false,
+          pesan: 'Koneksi terputus. Muat ulang halaman dan periksa status PO sebelum mencoba lagi.',
+        });
       }
     });
   }
@@ -130,11 +149,19 @@ export function FormTerimaPo({
   //   Tugas 8 · Gerry
   function jalankanHapus() {
     mulaiTransisi(async () => {
-      const hasil = await hapusPO(detail.nomor);
-      setHasilAksi(hasil);
-      if (hasil.berhasil) {
-        toast.success(hasil.pesan ?? 'PO berhasil dihapus.');
-        router.push('/admin/pembelian');
+      // [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: halaman rusak saat koneksi putus di penerimaan dan hapus PO)
+      //   Tugas 8 · Willy
+      try {
+        const hasil = await hapusPO(detail.nomor);
+        setHasilAksi(hasil);
+        if (hasil.berhasil) {
+          toast.success(hasil.pesan ?? 'PO berhasil dihapus.');
+          router.push('/admin/pembelian');
+        }
+      } catch (error) {
+        unstable_rethrow(error);
+        // Lewat toast, karena pesan di halaman tertutup dialog hapus.
+        toast.error('Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.');
       }
     });
   }
