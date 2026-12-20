@@ -9,7 +9,6 @@ import { FormPenyesuaian } from '@/modul/pembayaran-produksi/komponen/form-penye
 import { ambilPenyesuaianById } from '@/modul/pembayaran-produksi/queries';
 import {
   PESAN_PENYESUAIAN_TERKUNCI,
-  sudahBarisPembatalan,
   ubahKeIdRiwayat,
 } from '@/modul/pembayaran-produksi/validasi';
 
@@ -30,7 +29,6 @@ export default async function HalamanUbahPenyesuaian({
   const riwayat = await ambilPenyesuaianById(idRiwayat);
   if (!riwayat) notFound();
 
-  const adalahPembatalan = sudahBarisPembatalan(riwayat.keterangan);
   const angkaJumlah = Number(riwayat.jumlah);
   const arahAwal = angkaJumlah < 0 ? 'kurangi' : 'tambah';
   const jumlahAwal = Number(Math.abs(angkaJumlah).toFixed(3)).toString();
@@ -43,14 +41,10 @@ export default async function HalamanUbahPenyesuaian({
       />
 
       {/* [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server." */}
-      {!riwayat.bisaDiubah || adalahPembatalan ? (
+      {!riwayat.bisaDiubah ? (
         <div className="space-y-4">
           <Alert variant="destructive">
-            <AlertDescription>
-              {adalahPembatalan
-                ? 'Baris pembatalan tidak dapat diubah. Silakan catat penyesuaian baru bila diperlukan.'
-                : PESAN_PENYESUAIAN_TERKUNCI}
-            </AlertDescription>
+            <AlertDescription>{PESAN_PENYESUAIAN_TERKUNCI}</AlertDescription>
           </Alert>
           <Button variant="outline" asChild>
             <Link href="/dapur/stok">Kembali ke stok bahan</Link>

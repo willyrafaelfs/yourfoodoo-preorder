@@ -22,11 +22,6 @@ export const LABEL_ARAH_PENYESUAIAN: Record<ArahPenyesuaian, string> = {
 // Batas atas jumlah penyesuaian agar mencegah salah ketik angka berlebihan.
 export const JUMLAH_MAKSIMUM = 99_999;
 
-// [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
-//   Tugas 7 · Adelio
-// Awalan khusus pada kolom keterangan untuk menandai mutasi pembatalan tanpa mengubah skema.
-export const AWALAN_BATAL = '[Batal #';
-
 // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
 // Satu kalimat yang sama untuk halaman ubah dan Server Action.
 export const PESAN_PENYESUAIAN_TERKUNCI =
@@ -78,16 +73,12 @@ export const skemaPenyesuaian = z.object({
         }),
     ),
   // Keterangan wajib diisi untuk memenuhi constraint ck_riwayat_sumber pada jenis 'penyesuaian'.
-  // Awalan [Batal # dicadangkan untuk sistem agar penanda pembatalan tidak dipalsukan pengguna.
   keterangan: z
     .string({ error: 'Keterangan wajib diisi.' })
     .trim()
     .min(1, { error: 'Keterangan wajib diisi.', abort: true })
     .min(5, { error: 'Keterangan minimal 5 karakter.' })
-    .max(255, { error: 'Keterangan paling banyak 255 karakter.' })
-    .refine((teks) => !teks.startsWith(AWALAN_BATAL), {
-      error: 'Keterangan tidak boleh diawali [Batal #.',
-    }),
+    .max(255, { error: 'Keterangan paling banyak 255 karakter.' }),
 });
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
@@ -140,31 +131,4 @@ export function hitungSelisihMili(
 //   Tugas 7 · Adelio
 export function formatSelisihDariMili(selisihMili: number): string {
   return Number((selisihMili / 1000).toFixed(3)).toString();
-}
-
-// [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
-//   Tugas 7 · Adelio
-// Penanda sistem di keterangan untuk melacak baris pembatalan dalam skema yang ada.
-export function buatKeteranganBatal(
-  idRiwayat: number,
-  keteranganAsal: string | null,
-): string {
-  const isi = keteranganAsal?.trim() || 'Penyesuaian dibatalkan';
-  return `${AWALAN_BATAL}${idRiwayat}] ${isi}`.slice(0, 255);
-}
-
-// [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
-//   Tugas 7 · Adelio
-export function ambilIdYangDibatalkan(
-  keterangan: string | null,
-): number | null {
-  if (!keterangan) return null;
-  const cocok = /^\[Batal #(\d+)\]\s/.exec(keterangan);
-  return cocok ? ubahKeIdRiwayat(cocok[1]) : null;
-}
-
-// [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
-//   Tugas 7 · Adelio
-export function sudahBarisPembatalan(keterangan: string | null): boolean {
-  return ambilIdYangDibatalkan(keterangan) !== null;
 }

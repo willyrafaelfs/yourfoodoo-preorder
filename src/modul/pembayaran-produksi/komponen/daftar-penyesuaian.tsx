@@ -9,14 +9,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { TombolHapus } from '@/components/umum/tombol-hapus';
 import { formatAngka } from '@/lib/util/format-angka';
 import { formatWaktu } from '@/lib/util/waktu-wib';
+import { hapusPenyesuaian } from '../actions';
 import type { ambilDaftarPenyesuaian } from '../queries';
-import {
-  ambilIdYangDibatalkan,
-  sudahBarisPembatalan,
-} from '../validasi';
-import { TombolBatalkan } from './tombol-batalkan';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
@@ -26,16 +23,8 @@ type PropsDaftarPenyesuaian = {
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
-// Menampilkan log penyesuaian stok beserta aksi Ubah dan Batalkan (mutasi pembalik).
+// Menampilkan log penyesuaian stok beserta aksi Ubah dan Hapus pada baris yang masih bisa diubah.
 export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
-  const idSudahDibatalkan = new Set<number>();
-  for (const item of daftar) {
-    const idTarget = ambilIdYangDibatalkan(item.keterangan);
-    if (idTarget !== null) {
-      idSudahDibatalkan.add(idTarget);
-    }
-  }
-
   return (
     <Card>
       <CardHeader className="border-b">
@@ -55,8 +44,6 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
             const angkaJumlah = Number(item.jumlah);
             const sudahBertambah = angkaJumlah > 0;
             const teksJumlah = `${sudahBertambah ? '+' : '-'}${formatAngka(Math.abs(angkaJumlah))} ${item.satuan}`;
-            const sudahBatal = idSudahDibatalkan.has(item.idRiwayat);
-            const adalahPembatalan = sudahBarisPembatalan(item.keterangan);
 
             return (
               <div
@@ -64,15 +51,7 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                 className="space-y-2 py-3 first:pt-0 last:pb-0"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="font-medium">{item.namaBahan}</p>
-                    {sudahBatal && (
-                      <Badge variant="outline">Dibatalkan</Badge>
-                    )}
-                    {adalahPembatalan && (
-                      <Badge variant="secondary">Pembatalan</Badge>
-                    )}
-                  </div>
+                  <p className="font-medium">{item.namaBahan}</p>
                   <Badge
                     variant={sudahBertambah ? 'secondary' : 'destructive'}
                     className={
@@ -100,8 +79,9 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                 </div>
 
                 {/* [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server." */}
-                {item.bisaDiubah && !adalahPembatalan ? (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                {item.bisaDiubah ? (
+                  // Tinggi tombol Hapus disamakan dengan Ubah agar mudah ditekan di HP.
+                  <div className="flex flex-wrap gap-2 pt-1 [&>button]:h-9">
                     <Button variant="outline" size="sm" className="h-9" asChild>
                       <Link
                         href={`/dapur/stok/penyesuaian/${item.idRiwayat}/ubah`}
@@ -110,10 +90,10 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                         Ubah
                       </Link>
                     </Button>
-                    <TombolBatalkan
-                      idRiwayat={item.idRiwayat}
-                      namaBahan={item.namaBahan}
-                      ringkasanJumlah={teksJumlah}
+                    {/* [AI] prompt: "Ganti fitur batalkan menjadi hapusPenyesuaian yang menghapus penyesuaian terakhir dan mengembalikan stok dalam satu transaksi." */}
+                    <TombolHapus
+                      aksiHapus={hapusPenyesuaian.bind(null, item.idRiwayat)}
+                      namaData={`penyesuaian ${item.namaBahan} (${teksJumlah})`}
                     />
                   </div>
                 ) : (

@@ -13,14 +13,12 @@ import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
 import { catatMutasiStok } from './stok';
 import {
-  buatKeteranganBatal,
   formatSelisihDariMili,
   hitungSelisihMili,
   jumlahBertanda,
   PESAN_PENYESUAIAN_TERKUNCI,
   skemaPenyesuaian,
   skemaUbahPenyesuaian,
-  sudahBarisPembatalan,
   ubahKeIdRiwayat,
 } from './validasi';
 
@@ -71,7 +69,7 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
     );
   }
 
-  // Kunci baris bahan_baku lebih dulu agar dua permintaan bersamaan (misal batal ganda)
+  // Kunci baris bahan_baku lebih dulu agar dua permintaan bersamaan (misal hapus ganda)
   // berjalan berurutan sebelum memeriksa baris terakhir atau stok.
   const [bahan] = await tx
     .select({
@@ -236,13 +234,6 @@ export async function ubahPenyesuaian(
     await db.transaction(async (tx) => {
       const { riwayat, bahan } = await kunciBahanDanCekRiwayat(tx, id);
 
-      if (sudahBarisPembatalan(riwayat.keterangan)) {
-        throw new GalatAplikasi(
-          'TIDAK_BISA_DIUBAH',
-          'Baris pembatalan tidak dapat diubah.',
-        );
-      }
-
       const selisihMili = hitungSelisihMili(
         riwayat.jumlah,
         hasil.data.arah,
@@ -300,57 +291,43 @@ export async function ubahPenyesuaian(
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
-// Membatalkan penyesuaian stok tanpa DELETE: mencatat mutasi pembalik sebesar negatif jumlah awal
-// dalam satu transaksi yang mengunci bahan_baku terlebih dahulu.
-export async function batalkanPenyesuaian(
-  idRiwayat: number,
-): Promise<HasilAksi> {
+// [AI] prompt: "Ganti fitur batalkan menjadi hapusPenyesuaian yang menghapus penyesuaian terakhir dan mengembalikan stok dalam satu transaksi."
+// Menghapus penyesuaian terakhir dan mengembalikan stok seperti sebelum penyesuaian itu dicatat.
+// Keduanya dalam satu transaksi: bila salah satu gagal, stok dan riwayat sama-sama tidak berubah.
+export async function hapusPenyesuaian(idRiwayat: number): Promise<HasilAksi> {
   const id = ubahKeIdRiwayat(idRiwayat);
   if (id === null) {
     return { berhasil: false, pesan: 'Data penyesuaian stok tidak ditemukan.' };
   }
 
   try {
-    const staf = await ambilPenggunaSementara('staf_dapur');
-
     await db.transaction(async (tx) => {
       const { riwayat, bahan } = await kunciBahanDanCekRiwayat(tx, id);
-
-      if (sudahBarisPembatalan(riwayat.keterangan)) {
-        throw new GalatAplikasi(
-          'TIDAK_BISA_DIBATALKAN',
-          'Baris pembatalan tidak dapat dibatalkan ulang.',
-        );
-      }
 
       if (!bahan.statusAktif) {
         throw new GalatAplikasi(
           'BAHAN_NONAKTIF',
-          `Bahan "${bahan.namaBahan}" sudah nonaktif sehingga penyesuaian tidak dapat dibatalkan.`,
+          `Bahan "${bahan.namaBahan}" sudah nonaktif sehingga penyesuaiannya tidak bisa dihapus.`,
         );
       }
 
+      // Kebalikan jumlah: pengurangan 3 dikembalikan dengan +3, penambahan 3 ditarik dengan -3.
       const selisihPembalikMili = -Math.round(Number(riwayat.jumlah) * 1000);
       const stokMili = Math.round(Number(bahan.stokSaatIni) * 1000);
       if (stokMili + selisihPembalikMili < 0) {
         const perlu = formatSelisihDariMili(Math.abs(selisihPembalikMili));
         throw new GalatAplikasi(
           'STOK_KURANG',
-          `Pembatalan membutuhkan pengurangan ${formatAngka(perlu)} ${bahan.satuan}, sedangkan stok ${bahan.namaBahan} saat ini hanya ${formatAngka(bahan.stokSaatIni)} ${bahan.satuan}.`,
+          `Menghapus penyesuaian ini mengurangi stok ${formatAngka(perlu)} ${bahan.satuan}, sedangkan stok ${bahan.namaBahan} saat ini hanya ${formatAngka(bahan.stokSaatIni)} ${bahan.satuan}.`,
         );
       }
 
-      const selisihPembalik = formatSelisihDariMili(selisihPembalikMili);
-      await catatMutasiStok(
+      await ubahStokBahan(
         tx,
         riwayat.idBahan,
-        selisihPembalik,
-        'penyesuaian',
-        {
-          dicatatOleh: staf.idPengguna,
-          keterangan: buatKeteranganBatal(id, riwayat.keterangan),
-        },
+        formatSelisihDariMili(selisihPembalikMili),
       );
+      await tx.delete(riwayatStok).where(eq(riwayatStok.idRiwayat, id));
     });
   } catch (e) {
     return {
@@ -359,10 +336,11 @@ export async function batalkanPenyesuaian(
     };
   }
 
+  // Tidak redirect: hasilnya ditampilkan TombolHapus lewat toast.
   revalidatePath('/dapur/stok');
   revalidatePath('/admin/bahan');
   return {
     berhasil: true,
-    pesan: 'Penyesuaian dibatalkan dan mutasi pembalik telah dicatat.',
+    pesan: 'Penyesuaian dihapus dan stok dikembalikan.',
   };
 }
