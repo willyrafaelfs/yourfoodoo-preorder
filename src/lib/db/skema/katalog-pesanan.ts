@@ -13,7 +13,9 @@ import { bahanBaku } from './inventori-pembelian';
 // Diubah dari hasil pull: `mode: 'string'` dibuang dari kolom timestamp agar TIMESTAMPTZ dibaca sebagai Date.
 // [AI] prompt: "Periksa skema Drizzle tabel kue dan resep_kue terhadap db/sql/03_katalog_pesanan.sql, lalu buat skema validasi Zod untuk form kue beserta resepnya di src/modul/katalog-pesanan/validasi.ts."
 //   Tugas 7 · Jiyad
-// Tabel kue menyimpan katalog rasa, harga, berat, dan status tampil di katalog.
+// [AI] prompt: "Buat skrip db/sql/07_foto_kue.sql yang menambah kolom tipe, ukuran, dan waktu unggah foto pada tabel kue, perbarui skema Drizzle kue, dan siapkan folder storage/unggahan/kue yang diabaikan git."
+//   Tugas 8 · Jiyad
+// Tabel kue menyimpan katalog rasa, harga, berat, status tampil di katalog, dan metadata foto lokal.
 export const kue = pgTable("kue", {
 	idKue: integer("id_kue").primaryKey().generatedAlwaysAsIdentity({ name: "kue_id_kue_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	namaKue: varchar("nama_kue", { length: 100 }).notNull(),
@@ -21,12 +23,17 @@ export const kue = pgTable("kue", {
 	beratGram: smallint("berat_gram").default(45).notNull(),
 	harga: numeric({ precision: 10, scale:  2 }).notNull(),
 	foto: varchar({ length: 255 }),
+	fotoTipe: varchar("foto_tipe", { length: 50 }),
+	fotoUkuran: integer("foto_ukuran"),
+	fotoDiunggahPada: timestamp("foto_diunggah_pada", { withTimezone: true }),
 	statusAktif: boolean("status_aktif").default(true).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
 	unique("uq_kue_nama").on(table.namaKue),
 	check("ck_kue_berat", sql`berat_gram > 0`),
 	check("ck_kue_harga", sql`harga > (0)::numeric`),
+	check("ck_kue_foto_ukuran", sql`(foto_ukuran IS NULL) OR ((foto_ukuran >= 1) AND (foto_ukuran <= 2097152))`),
+	check("ck_kue_foto_lengkap", sql`((foto IS NULL) AND (foto_tipe IS NULL) AND (foto_ukuran IS NULL) AND (foto_diunggah_pada IS NULL)) OR ((foto IS NOT NULL) AND (foto_tipe IS NOT NULL) AND (foto_ukuran IS NOT NULL) AND (foto_diunggah_pada IS NOT NULL))`),
 ]);
 
 // [AI] prompt: "Periksa skema Drizzle tabel kue dan resep_kue terhadap db/sql/03_katalog_pesanan.sql, lalu buat skema validasi Zod untuk form kue beserta resepnya di src/modul/katalog-pesanan/validasi.ts."
