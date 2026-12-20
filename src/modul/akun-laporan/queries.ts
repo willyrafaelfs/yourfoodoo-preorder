@@ -21,7 +21,10 @@ export function tentukanFilterPengeluaran(
   const bulan = Array.isArray(bulanDariUrl) ? bulanDariUrl[0] : bulanDariUrl;
   const kategori = Array.isArray(kategoriDariUrl) ? kategoriDariUrl[0] : kategoriDariUrl;
 
-  const sudahFormatBulan = !!bulan && /^\d{4}-(0[1-9]|1[0-2])$/.test(bulan);
+  // [AI] prompt: "Iya dan buatkan aku skenario uji punyaku untuk tugas 8 biar aku uji dan push uji punya ku" (memperbaiki: ?bulan=0000-01 menghasilkan galat 500)
+  //   Tugas 8 · Willy
+  // Tahun tidak boleh diawali 0, karena PostgreSQL menolak tanggal dengan tahun 0.
+  const sudahFormatBulan = !!bulan && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(bulan);
   const adaKategoriSah = NILAI_KATEGORI_PENGELUARAN.some((k) => k === kategori);
 
   return {
