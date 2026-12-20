@@ -3,6 +3,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { wajibPeran } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { bahanBaku, kue, resepKue } from '@/lib/db/skema';
 import {
@@ -89,11 +90,14 @@ async function bahanResepMasihAktif(data: DataKue) {
 
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
+//   Tugas 8 · Jiyad
 // Kue dan seluruh resep ditulis atomik agar tidak ada kue setengah tersimpan.
 export async function tambahKue(
   _state: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  await wajibPeran('admin');
   const { nilai, nilaiForm, resepValid } = bacaFormKue(formData);
   if (!resepValid) {
     return {
@@ -155,12 +159,15 @@ export async function tambahKue(
 
 // [AI] prompt: "Buat halaman /admin/kue/[id]/ubah yang memuat data kue dan resepnya dari basis data ke form, serta Server Action ubahKue yang memperbarui kue dan mengganti resepnya dalam satu transaksi."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
+//   Tugas 8 · Jiyad
 // Resep lama dihapus lalu diisi ulang dalam transaksi yang sama dengan pembaruan kue.
 export async function ubahKue(
   idKue: number,
   _state: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  await wajibPeran('admin');
   const { nilai, nilaiForm, resepValid } = bacaFormKue(formData);
   if (!resepValid) {
     return {
@@ -231,8 +238,11 @@ export async function ubahKue(
 
 // [AI] prompt: "Tambahkan aksi hapus kue dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila kue sudah pernah dipesan sehingga ditolak oleh foreign key."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
+//   Tugas 8 · Jiyad
 // FK detail_pesanan menolak penghapusan kue yang sudah pernah masuk pesanan.
 export async function hapusKue(idKue: number): Promise<HasilAksi> {
+  await wajibPeran('admin');
   let dataKue: { namaKue: string } | undefined;
   try {
     [dataKue] = await db
@@ -277,11 +287,14 @@ export async function hapusKue(idKue: number): Promise<HasilAksi> {
 
 // [AI] prompt: "Tambahkan aksi hapus kue dengan konfirmasi dan aksi aktifkan/nonaktifkan, dengan pesan yang jelas bila kue sudah pernah dipesan sehingga ditolak oleh foreign key."
 //   Tugas 7 · Jiyad
+// [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul kue, lalu jalankan lint dan build."
+//   Tugas 8 · Jiyad
 // Status mengatur apakah kue ditampilkan dalam katalog pemesanan.
 export async function ubahStatusKue(
   idKue: number,
   aktif: boolean,
 ): Promise<HasilAksi> {
+  await wajibPeran('admin');
   try {
     const hasil = await db
       .update(kue)
