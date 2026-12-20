@@ -59,11 +59,18 @@ export const skemaPenyesuaian = z.object({
     .string({ error: 'Jumlah wajib diisi.' })
     .trim()
     .min(1, { error: 'Jumlah wajib diisi.', abort: true })
-    .regex(/^-?\d+(?:\.\d{1,3})?$/, {
+    // [AI] prompt: "Perbaiki form penyesuaian agar menerima desimal koma, mempertahankan pilihan setelah ditolak server, dan memperingatkan bila pengurangan melebihi stok."
+    // Titik ditolak karena ambigu: layar menampilkan seribu lima ratus sebagai "1.500",
+    // sedangkan Number("1.500") = 1,5 sehingga stok bisa salah seribu kali lipat tanpa peringatan.
+    .refine((teks) => !teks.includes('.'), {
+      error: 'Pakai koma untuk desimal dan jangan pakai titik ribuan, misalnya 0,5 atau 1500.',
+      abort: true,
+    })
+    .regex(/^-?\d+(?:,\d{1,3})?$/, {
       error: 'Jumlah harus berupa angka (maksimal 3 angka desimal).',
       abort: true,
     })
-    .transform((teks) => Number(teks))
+    .transform((teks) => Number(teks.replace(',', '.')))
     .pipe(
       z
         .number({ error: 'Jumlah harus berupa angka.' })

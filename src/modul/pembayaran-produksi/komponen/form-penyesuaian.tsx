@@ -14,6 +14,8 @@ import { formatAngka } from '@/lib/util/format-angka';
 import { HASIL_AWAL, type HasilAksi } from '@/lib/util/hasil-aksi';
 import type { ambilBahanAktifUntukPilihan } from '../queries';
 import {
+  formatSelisihDariMili,
+  hitungSelisihMili,
   JUMLAH_MAKSIMUM,
   LABEL_ARAH_PENYESUAIAN,
   NILAI_ARAH_PENYESUAIAN,
@@ -29,7 +31,8 @@ type DataUbahPenyesuaian = {
   satuan: string;
   stokSaatIni: string;
   arah: ArahPenyesuaian;
-  jumlah: string;
+  jumlah: string; // tanpa tanda, desimal koma, untuk isian form
+  jumlahTersimpan: string; // bertanda, apa adanya dari basis data, untuk menghitung peringatan
   keterangan: string;
 };
 
@@ -55,6 +58,7 @@ export function FormPenyesuaian({
   const [state, aksiForm] = useActionState(aksi, HASIL_AWAL);
   const [galatBrowser, setGalatBrowser] = useState<HasilAksi['galat']>();
   const galat = galatBrowser ?? state.galat;
+  const [peringatanStok, setPeringatanStok] = useState<string>();
   const modeUbah = !!data;
 
   function periksaSebelumKirim(e: FormEvent<HTMLFormElement>) {
@@ -69,10 +73,39 @@ export function FormPenyesuaian({
     }
   }
 
+  // [AI] prompt: "Perbaiki form penyesuaian agar menerima desimal koma, mempertahankan pilihan setelah ditolak server, dan memperingatkan bila pengurangan melebihi stok."
+  // Peringatan saja, tidak menahan submit: stok di layar bisa sudah basi, jadi keputusan tetap di server.
+  function periksaStok(e: FormEvent<HTMLFormElement>) {
+    const isian = Object.fromEntries(new FormData(e.currentTarget));
+    const hasil = skemaUbahPenyesuaian
+      .pick({ arah: true, jumlah: true })
+      .safeParse(isian);
+    const bahan =
+      data ?? daftarBahanAktif.find((b) => String(b.idBahan) === isian.idBahan);
+    if (!hasil.success || !bahan) {
+      setPeringatanStok(undefined);
+      return;
+    }
+
+    // Mode ubah: yang mengubah stok hanya selisih dari jumlah yang sudah tersimpan.
+    const selisihMili = hitungSelisihMili(
+      data?.jumlahTersimpan ?? 0,
+      hasil.data.arah,
+      hasil.data.jumlah,
+    );
+    const stokMili = Math.round(Number(bahan.stokSaatIni) * 1000);
+    setPeringatanStok(
+      stokMili + selisihMili < 0
+        ? `Stok ${bahan.namaBahan} saat ini ${formatAngka(bahan.stokSaatIni)} ${bahan.satuan}. Pengurangan ${formatAngka(formatSelisihDariMili(-selisihMili))} ${bahan.satuan} membuat stok minus.`
+        : undefined,
+    );
+  }
+
   return (
     <form
       action={aksiForm}
       onSubmit={periksaSebelumKirim}
+      onChange={periksaStok}
       className="grid gap-5"
     >
       {state.pesan && !state.berhasil && (
@@ -92,6 +125,10 @@ export function FormPenyesuaian({
       ) : (
         <KolomForm label="Bahan baku" htmlFor="idBahan" wajib galat={galat?.idBahan}>
           <Pilihan
+            // [AI] prompt: "Perbaiki form penyesuaian agar menerima desimal koma, mempertahankan pilihan setelah ditolak server, dan memperingatkan bila pengurangan melebihi stok."
+            // React 19 mereset form setelah action, dan <select> kembali ke pilihan saat pertama dipasang.
+            // key yang berubah memasang ulang <select> dengan pilihan terakhir pengguna.
+            key={state.nilai?.idBahan}
             id="idBahan"
             name="idBahan"
             required
@@ -114,6 +151,8 @@ export function FormPenyesuaian({
 
       <KolomForm label="Arah penyesuaian" htmlFor="arah" wajib galat={galat?.arah}>
         <Pilihan
+          // [AI] prompt: "Perbaiki form penyesuaian agar menerima desimal koma, mempertahankan pilihan setelah ditolak server, dan memperingatkan bila pengurangan melebihi stok."
+          key={state.nilai?.arah} // alasan sama dengan pilihan bahan
           id="arah"
           name="arah"
           required
@@ -136,8 +175,8 @@ export function FormPenyesuaian({
         petunjuk={
           // [AI] prompt: "Perbaiki ubahPenyesuaian agar mengubah baris penyesuaian terakhir secara langsung dan menyesuaikan stok dengan selisihnya dalam satu transaksi."
           modeUbah
-            ? `Jika arah atau jumlah diubah, stok bahan ikut disesuaikan (maksimal ${JUMLAH_MAKSIMUM}).`
-            : `Lebih dari 0, maksimal 3 angka desimal (maksimal ${JUMLAH_MAKSIMUM}). Satuan mengikuti bahan yang dipilih.`
+            ? `Pakai koma untuk desimal, misalnya 0,5. Stok bahan ikut disesuaikan (maksimal ${JUMLAH_MAKSIMUM}).`
+            : `Pakai koma untuk desimal, misalnya 0,5. Satuan mengikuti bahan yang dipilih (maksimal ${JUMLAH_MAKSIMUM}).`
         }
         galat={galat?.jumlah}
       >
@@ -152,6 +191,12 @@ export function FormPenyesuaian({
           aria-invalid={!!galat?.jumlah}
           className="h-11 text-base"
         />
+        {/* [AI] prompt: "Perbaiki form penyesuaian agar menerima desimal koma, mempertahankan pilihan setelah ditolak server, dan memperingatkan bila pengurangan melebihi stok." */}
+        {peringatanStok && (
+          <p role="status" className="text-sm text-destructive">
+            {peringatanStok}
+          </p>
+        )}
       </KolomForm>
 
       <KolomForm

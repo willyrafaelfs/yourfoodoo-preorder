@@ -31,7 +31,9 @@ export default async function HalamanUbahPenyesuaian({
 
   const angkaJumlah = Number(riwayat.jumlah);
   const arahAwal = angkaJumlah < 0 ? 'kurangi' : 'tambah';
-  const jumlahAwal = Number(Math.abs(angkaJumlah).toFixed(3)).toString();
+  // [AI] prompt: "Perbaiki form penyesuaian agar menerima desimal koma, mempertahankan pilihan setelah ditolak server, dan memperingatkan bila pengurangan melebihi stok."
+  // "-0.500" dari basis data menjadi "0,5", sama dengan format yang diterima form.
+  const jumlahAwal = String(Math.abs(angkaJumlah)).replace('.', ',');
 
   return (
     <>
@@ -59,6 +61,7 @@ export default async function HalamanUbahPenyesuaian({
             stokSaatIni: riwayat.stokSaatIni,
             arah: arahAwal,
             jumlah: jumlahAwal,
+            jumlahTersimpan: riwayat.jumlah,
             keterangan: riwayat.keterangan ?? '',
           }}
           teksTombol="Simpan perubahan"
