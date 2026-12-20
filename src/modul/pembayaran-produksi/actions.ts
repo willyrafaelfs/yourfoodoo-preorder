@@ -4,22 +4,28 @@ import { and, desc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { ambilPenggunaSementara } from '@/lib/auth';
+import { ambilPenggunaSementara, wajibPeran } from '@/lib/auth';
 import { db, type Transaksi } from '@/lib/db';
 import { GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
-import { bahanBaku, riwayatStok } from '@/lib/db/skema';
+import { bahanBaku, pembayaran, pesanan, riwayatStok } from '@/lib/db/skema';
 import { formatAngka } from '@/lib/util/format-angka';
+import { formatRupiah } from '@/lib/util/format-rupiah';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
+import { ubahStatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
+import { ambilTagihanPesanan } from './queries';
 import { catatMutasiStok } from './stok';
 import {
   formatSelisihDariMili,
   hitungSelisihMili,
   jumlahBertanda,
+  LABEL_JENIS_PEMBAYARAN,
   PESAN_PENYESUAIAN_TERKUNCI,
+  skemaPembayaran,
   skemaPenyesuaian,
   skemaUbahPenyesuaian,
   ubahKeIdRiwayat,
+  type DataPembayaran,
 } from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 3 sesuai panduan project: implementasikan catatMutasiStok, buat Server Action pada actions.ts, form penyesuaian stok, dan halaman /dapur/stok/penyesuaian/baru secara transaksional serta cegah stok negatif."
@@ -343,4 +349,113 @@ export async function hapusPenyesuaian(idRiwayat: number): Promise<HasilAksi> {
     berhasil: true,
     pesan: 'Penyesuaian dihapus dan stok dikembalikan.',
   };
+}
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
+//   Tugas 8 · Adelio
+// Kode galat tagihan → nama isian, agar pesannya muncul tepat di bawah isian yang salah.
+const KOLOM_GALAT_PEMBAYARAN: Record<string, string> = {
+  PESANAN_TIDAK_ADA: 'kodePesanan',
+  TAGIHAN_TIDAK_ADA: 'kodePesanan',
+  JENIS_TIDAK_SESUAI: 'jenis',
+  NOMINAL_TIDAK_SESUAI: 'nominal',
+};
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
+//   Tugas 8 · Adelio
+// Membandingkan laporan dengan tagihan saat ini. Jenis dan nominal dari form tidak dipercaya begitu saja:
+// yang menentukan tetap hitungan server.
+function pastikanSesuaiTagihan(
+  laporan: DataPembayaran,
+  rincian: Awaited<ReturnType<typeof ambilTagihanPesanan>>,
+): NonNullable<typeof rincian> {
+  if (!rincian) {
+    throw new GalatAplikasi('PESANAN_TIDAK_ADA', `Pesanan ${laporan.kodePesanan} tidak ditemukan.`);
+  }
+  const { tagihan } = rincian;
+  if (!tagihan) throw new GalatAplikasi('TAGIHAN_TIDAK_ADA', rincian.alasan);
+
+  if (laporan.jenis !== tagihan.jenis) {
+    throw new GalatAplikasi(
+      'JENIS_TIDAK_SESUAI',
+      `Tagihan pesanan ini sekarang ${LABEL_JENIS_PEMBAYARAN[tagihan.jenis]} sebesar ${formatRupiah(tagihan.nominal)}.`,
+    );
+  }
+
+  if (laporan.nominal !== tagihan.nominal) {
+    const asalNominal = {
+      dp: `yaitu 50% dari ${formatRupiah(rincian.subtotal)}`,
+      lunas: 'sama dengan total pesanan',
+      pelunasan: `yaitu total ${formatRupiah(rincian.total)} dikurangi ${formatRupiah(rincian.sudahDibayar)} yang sudah dibayar`,
+    };
+    throw new GalatAplikasi(
+      'NOMINAL_TIDAK_SESUAI',
+      `Nominal ${LABEL_JENIS_PEMBAYARAN[tagihan.jenis]} harus ${formatRupiah(tagihan.nominal)}, ${asalNominal[tagihan.jenis]}.`,
+    );
+  }
+
+  return rincian; // di sini pesanan pasti ada dan laporannya cocok
+}
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
+//   Tugas 8 · Adelio
+// Mencatat laporan bayar yang datang lewat WhatsApp. Pembayaran dan status pesanan disimpan dalam satu
+// transaksi: bila salah satu gagal, keduanya batal.
+export async function tambahPembayaran(_stateSebelum: HasilAksi, formData: FormData): Promise<HasilAksi> {
+  await wajibPeran('admin'); // di luar try/catch karena redirect() melempar error khusus
+
+  const nilai = {
+    kodePesanan: String(formData.get('kodePesanan') ?? ''),
+    jenis: String(formData.get('jenis') ?? ''),
+    nominal: String(formData.get('nominal') ?? ''),
+  };
+  const hasil = skemaPembayaran.safeParse(nilai);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai,
+    };
+  }
+  const laporan = hasil.data;
+
+  try {
+    await db.transaction(async (tx) => {
+      // Setara SQL: SELECT id_pesanan FROM pesanan WHERE kode_pesanan = $1 FOR UPDATE;
+      // Kuncinya membuat dua laporan bersamaan untuk pesanan yang sama antre, sehingga yang kedua
+      // sudah melihat laporan pertama dan ditolak.
+      await tx
+        .select({ idPesanan: pesanan.idPesanan })
+        .from(pesanan)
+        .where(eq(pesanan.kodePesanan, laporan.kodePesanan))
+        .for('update');
+
+      // Tagihan dihitung SETELAH pesanan dikunci, jadi tidak bisa berubah sampai transaksi selesai.
+      const rincian = await ambilTagihanPesanan(laporan.kodePesanan, tx);
+      const { idPesanan } = pastikanSesuaiTagihan(laporan, rincian);
+
+      // Setara SQL: INSERT INTO pembayaran (id_pesanan, jenis, nominal) VALUES ($1, $2, $3);
+      // waktu_lapor dan status_verifikasi ('menunggu') diisi nilai bawaan basis data.
+      await tx.insert(pembayaran).values({
+        idPesanan,
+        jenis: laporan.jenis,
+        nominal: String(laporan.nominal), // kolom NUMERIC dikirim sebagai string
+      });
+
+      // Pelunasan tidak mengubah status: pesanannya sudah terkonfirmasi dan produksi tetap berjalan.
+      if (laporan.jenis !== 'pelunasan') {
+        await ubahStatusPesanan(tx, idPesanan, 'menunggu_verifikasi');
+      }
+    });
+  } catch (e) {
+    const pesan = terjemahkanGalatDb(e);
+    const kolom = e instanceof GalatAplikasi ? KOLOM_GALAT_PEMBAYARAN[e.kode] : undefined;
+    return kolom
+      ? { berhasil: false, pesan: 'Periksa kembali isian yang ditandai.', galat: { [kolom]: [pesan] }, nilai }
+      : { berhasil: false, pesan, nilai };
+  }
+
+  revalidatePath('/admin/verifikasi');
+  redirect('/admin/verifikasi?pesan=ditambah');
 }

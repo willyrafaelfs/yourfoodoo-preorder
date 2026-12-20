@@ -228,3 +228,8 @@ export const LABEL_STATUS_VERIFIKASI: Record<StatusVerifikasi, string> = {
   ditolak: 'Ditolak',
   dikembalikan: 'Dikembalikan',
 };
+
+// [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
+//   Tugas 8 · Adelio
+// Data laporan bayar setelah lolos validasi: kode huruf besar, nominal sudah number.
+export type DataPembayaran = z.infer<typeof skemaPembayaran>;

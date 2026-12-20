@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { PlusIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { PesanHalaman } from '@/components/umum/pesan-halaman';
 import { wajibPeran } from '@/lib/auth';
@@ -24,6 +27,16 @@ export default async function HalamanVerifikasi({ searchParams }: PageProps<'/ad
       <JudulHalaman
         judul="Verifikasi Pembayaran"
         deskripsi="Cocokkan laporan bayar dengan chat WhatsApp dan mutasi bank."
+        // [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
+        //   Tugas 8 · Adelio
+        aksi={
+          <Button asChild>
+            <Link href="/admin/verifikasi/baru">
+              <PlusIcon />
+              Catat laporan bayar
+            </Link>
+          </Button>
+        }
       />
       <PesanHalaman pesan={pesan} />
       <FormFilterPembayaran status={filter} />
