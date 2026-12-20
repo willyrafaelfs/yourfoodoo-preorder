@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hariIniWIB } from '@/lib/util/waktu-wib';
 
 // [AI] prompt: "Periksa skema Drizzle tabel supplier dan bahan_baku terhadap db/sql/02_inventori_pembelian.sql, buat skema validasi Zod untuk form supplier dan bahan baku, serta fungsi ubahStokBahan sesuai kontrak untuk dipakai modul lain."
 // Tugas 7 · Gerry
@@ -127,3 +128,204 @@ export function ubahKeId(nilai: string | number): number | null {
   const id = Number(teks);
   return id >= 1 && id <= ID_MAKSIMUM ? id : null;
 }
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const NILAI_CARA_TERIMA = ['ambil', 'kirim'] as const;
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export type CaraTerima = (typeof NILAI_CARA_TERIMA)[number];
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const MAKS_BARIS_PO = 20;
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const MAKS_QTY_BELI = 99_999;
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const MAKS_HARGA_SATUAN = 100_000_000;
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export function batas30HariLaluWIB(): string {
+  const [tahun, bulan, hari] = hariIniWIB().split('-').map(Number);
+  const tgl = new Date(Date.UTC(tahun, bulan - 1, hari - 30));
+  return tgl.toISOString().slice(0, 10);
+}
+
+// [AI] prompt: "Perbaiki batas tanggal PO agar tambah tetap maksimal 30 hari, sedangkan ubah boleh mempertahankan tanggal lama yang sama."
+//   Tugas 8 · Gerry
+export function tanggalPoBolehDipakai(tanggal: string, tanggalLama?: string): boolean {
+  return tanggal >= batas30HariLaluWIB() || tanggal === tanggalLama;
+}
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+const POLA_DESIMAL_3 = /^-?(?:\d+(?:[.,]\d{1,3})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,3})?)$/;
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+const POLA_DESIMAL_2 = /^-?(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)$/;
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export function parseAngkaLokal(teks: string): number {
+  const angka = teks.trim();
+  if (angka.includes(',')) {
+    return Number(angka.replace(/\./g, '').replace(',', '.'));
+  }
+
+  const angkaTanpaTanda = angka.startsWith('-') ? angka.slice(1) : angka;
+  const memakaiPemisahRibuan =
+    !angkaTanpaTanda.startsWith('0.') && /^\d{1,3}(?:\.\d{3})+$/.test(angkaTanpaTanda);
+  return Number(memakaiPemisahRibuan ? angka.replace(/\./g, '') : angka);
+}
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const skemaBarisPo = z.object({
+  idBahan: z
+    .string()
+    .trim()
+    .min(1, { error: 'Bahan wajib dipilih.', abort: true })
+    .regex(/^\d+$/, { error: 'Pilihan bahan tidak valid.' })
+    .transform((teks) => Number(teks)),
+  qtyDipesan: z
+    .string()
+    .trim()
+    .min(1, { error: 'Jumlah wajib diisi.', abort: true })
+    .regex(POLA_DESIMAL_3, {
+      error: 'Jumlah harus berupa angka positif (maksimal 3 desimal).',
+      abort: true,
+    })
+    .transform(parseAngkaLokal)
+    .pipe(
+      z
+        .number({ error: 'Jumlah harus berupa angka.' })
+        .gt(0, { error: 'Jumlah harus lebih dari 0 sampai 99.999.' })
+        .max(MAKS_QTY_BELI, { error: 'Jumlah harus lebih dari 0 sampai 99.999.' }),
+    ),
+  hargaSatuan: z
+    .string()
+    .trim()
+    .min(1, { error: 'Harga satuan wajib diisi.', abort: true })
+    .regex(POLA_DESIMAL_2, {
+      error: 'Harga satuan harus angka >= 0 (maksimal 2 desimal).',
+      abort: true,
+    })
+    .transform(parseAngkaLokal)
+    .pipe(
+      z
+        .number({ error: 'Harga satuan harus berupa angka.' })
+        .min(0, { error: 'Harga satuan harus 0 sampai 100.000.000.' })
+        .max(MAKS_HARGA_SATUAN, { error: 'Harga satuan harus 0 sampai 100.000.000.' }),
+    ),
+});
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const skemaFormPo = z.object({
+  idSupplier: z
+    .string()
+    .trim()
+    .min(1, { error: 'Pilih supplier yang masih aktif.', abort: true })
+    .regex(/^\d+$/, { error: 'Pilih supplier yang masih aktif.' })
+    .transform((teks) => Number(teks)),
+  tanggal: z
+    .string()
+    .trim()
+    .min(1, { error: 'Tanggal PO wajib diisi.', abort: true })
+    .pipe(z.iso.date({ error: 'Format tanggal PO tidak valid.' }))
+    .refine((tgl) => tgl <= hariIniWIB(), {
+      error: 'Tanggal PO tidak boleh di masa depan.',
+    }),
+  caraTerima: z.enum(NILAI_CARA_TERIMA, { error: 'Pilih cara terima (ambil atau kirim).' }),
+  catatan: z
+    .string()
+    .trim()
+    .max(255, { error: 'Catatan paling banyak 255 karakter.' })
+    .transform((teks) => (teks === '' ? null : teks)),
+  items: z
+    .array(skemaBarisPo)
+    .min(1, { error: 'Minimal 1 baris bahan harus diisi.' })
+    .max(MAKS_BARIS_PO, { error: 'Maksimal 20 baris bahan dalam satu PO.' }),
+});
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export type DataFormPo = z.infer<typeof skemaFormPo>;
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const skemaBarisTerimaPo = z.object({
+  idDetailPembelian: z.number().int().positive(),
+  idBahan: z.number().int().positive(),
+  qtyDiterima: z
+    .string()
+    .trim()
+    .min(1, { error: 'Jumlah diterima wajib diisi.', abort: true })
+    .regex(POLA_DESIMAL_3, {
+      error: 'Jumlah diterima harus angka >= 0 (maksimal 3 desimal).',
+      abort: true,
+    })
+    .transform(parseAngkaLokal)
+    .pipe(
+      z
+        .number({ error: 'Jumlah diterima harus berupa angka.' })
+        .min(0, { error: 'Jumlah diterima harus 0 sampai 99.999.' })
+        .max(MAKS_QTY_BELI, { error: 'Jumlah diterima harus 0 sampai 99.999.' }),
+    ),
+  hargaSatuan: z
+    .string()
+    .trim()
+    .min(1, { error: 'Harga satuan wajib diisi.', abort: true })
+    .regex(POLA_DESIMAL_2, {
+      error: 'Harga satuan harus angka >= 0 (maksimal 2 desimal).',
+      abort: true,
+    })
+    .transform(parseAngkaLokal)
+    .pipe(
+      z
+        .number({ error: 'Harga satuan harus berupa angka.' })
+        .min(0, { error: 'Harga satuan harus 0 sampai 100.000.000.' })
+        .max(MAKS_HARGA_SATUAN, { error: 'Harga satuan harus 0 sampai 100.000.000.' }),
+    ),
+});
+
+// [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+//   Tugas 8 · Gerry
+export const skemaTerimaPo = z
+  .object({
+    tanggalDiterima: z
+      .string()
+      .trim()
+      .min(1, { error: 'Tanggal diterima wajib diisi.', abort: true })
+      .pipe(z.iso.date({ error: 'Format tanggal diterima tidak valid.' }))
+      .refine((tgl) => tgl <= hariIniWIB(), {
+        error: 'Tanggal diterima tidak boleh di masa depan.',
+      }),
+    ongkirSupplier: z
+      .string()
+      .trim()
+      .min(1, { error: 'Ongkir supplier wajib diisi.', abort: true })
+      .regex(POLA_DESIMAL_2, {
+        error: 'Ongkir supplier harus angka >= 0 (maksimal 2 desimal).',
+        abort: true,
+      })
+      .transform(parseAngkaLokal)
+      .pipe(
+        z
+          .number({ error: 'Ongkir supplier harus berupa angka.' })
+          .min(0, { error: 'Ongkir supplier tidak boleh negatif.' })
+          .max(MAKS_HARGA_SATUAN, { error: 'Ongkir supplier terlalu besar.' }),
+      ),
+    items: z.array(skemaBarisTerimaPo).min(1, { error: 'Minimal 1 item penerimaan.' }),
+  })
+  .refine((data) => data.items.some((item) => item.qtyDiterima > 0), {
+    error: 'Minimal satu bahan harus memiliki jumlah diterima lebih dari 0.',
+    path: ['items'],
+  });
+
+  // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
+  //   Tugas 8 · Gerry
+export type DataTerimaPo = z.infer<typeof skemaTerimaPo>;
