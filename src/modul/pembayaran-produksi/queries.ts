@@ -247,6 +247,14 @@ export async function ambilTagihanPesanan(kodePesanan: string, koneksi: typeof d
   };
 }
 
+// [AI] prompt: "Buat Route Handler GET /api/pesanan/[kode]/tagihan yang memakai wajibPeranApi dan ambilTagihanPesanan serta mengembalikan JSON dengan status 200, 400, 401, 403, 404, 422, atau 500, lalu sambungkan tombol Cek tagihan di form catat pembayaran agar mengisi data tanpa memuat ulang halaman."
+//   Tugas 8 · Adelio
+// Isi JSON endpoint tagihan saat berhasil (200), dipakai endpoint dan form supaya keduanya selalu cocok.
+export type DataTagihan = Omit<
+  NonNullable<Awaited<ReturnType<typeof ambilTagihanPesanan>>>,
+  'idPesanan' | 'tagihan' | 'alasan'
+> & { tagihan: Tagihan };
+
 // [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
 //   Tugas 8 · Adelio
 export type FilterStatusVerifikasi = StatusVerifikasi | 'semua';
