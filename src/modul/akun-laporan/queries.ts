@@ -129,3 +129,23 @@ export async function ambilDaftarStaf() {
   // Kolom peran bertipe VARCHAR; isinya dijamin salah satu NILAI_PERAN_STAF oleh syarat WHERE di atas.
   return daftar.map((akun) => ({ ...akun, peran: akun.peran as PeranStafDikelola }));
 }
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+// Setara SQL: SELECT id_pengguna, nama, email, peran, status_aktif FROM pengguna
+//             WHERE id_pengguna = $1 AND peran IN ('admin', 'staf_dapur');
+// Id milik pelanggan menghasilkan undefined, jadi halaman ubah menampilkan 404. password_hash tidak dibaca.
+export async function ambilStafById(idPengguna: number) {
+  const [akun] = await db
+    .select({
+      idPengguna: pengguna.idPengguna,
+      nama: pengguna.nama,
+      email: pengguna.email,
+      peran: pengguna.peran,
+      statusAktif: pengguna.statusAktif,
+    })
+    .from(pengguna)
+    .where(and(eq(pengguna.idPengguna, idPengguna), inArray(pengguna.peran, [...NILAI_PERAN_STAF])));
+
+  return akun;
+}

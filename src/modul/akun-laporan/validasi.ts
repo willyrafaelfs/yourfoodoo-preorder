@@ -73,19 +73,24 @@ export function ubahKeIdPengeluaran(nilai: string | number): number | null {
   return id >= 1 && id <= ID_MAKSIMUM ? id : null;
 }
 
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+// Dipakai form login dan form akun staf, supaya email yang disimpan dan yang dicari dibersihkan dengan cara sama.
+const isianEmail = z
+  .string()
+  .trim()
+  .toLowerCase() // email disimpan huruf kecil, jadi "Dewi.Dapur@..." tetap cocok
+  .min(1, { error: 'Email wajib diisi.', abort: true })
+  .max(100, { error: 'Email paling banyak 100 karakter.', abort: true })
+  .pipe(z.email({ error: 'Format email tidak valid, contoh: nama@yourfoodoo.id.' }));
+
 // [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
 //   Tugas 8 · Willy
 // Skema form login (W-02), dipakai di browser dan di server. Password hanya dicek "terisi": aturan panjang dan
 // isinya berlaku saat akun dibuat, dan di sini hanya akan membantu penebak. Password tidak di-trim karena
 // spasi boleh menjadi bagian password.
 export const skemaMasuk = z.object({
-  email: z
-    .string()
-    .trim()
-    .toLowerCase() // email disimpan huruf kecil, jadi "Dewi.Dapur@..." tetap cocok
-    .min(1, { error: 'Email wajib diisi.', abort: true })
-    .max(100, { error: 'Email paling banyak 100 karakter.', abort: true })
-    .pipe(z.email({ error: 'Format email tidak valid, contoh: nama@yourfoodoo.id.' })),
+  email: isianEmail,
   password: z.string().min(1, { error: 'Password wajib diisi.' }),
 });
 
@@ -105,3 +110,66 @@ export const LABEL_PERAN_STAF: Record<PeranStafDikelola, string> = {
   admin: 'Admin',
   staf_dapur: 'Staf dapur',
 };
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+// Aturan password baru. Teks kosong diloloskan di sini karena pada form ubah berarti "password tidak diganti";
+// form tambah menolak kosong lebih dulu. Semua aturan diperiksa sekaligus agar admin langsung tahu semua kekurangannya.
+const isianPassword = z
+  .string()
+  .refine((teks) => teks === '' || teks.length >= 8, { error: 'Password minimal 8 karakter.' })
+  // bcrypt hanya membaca 72 byte pertama dan mengabaikan sisanya. Yang dihitung byte, karena huruf beraksen
+  // dan emoji memakai lebih dari satu byte.
+  .refine((teks) => new TextEncoder().encode(teks).length <= 72, {
+    error: 'Password paling banyak 72 karakter (emoji dan huruf beraksen dihitung lebih dari satu).',
+  })
+  .refine((teks) => teks === '' || /[A-Za-z]/.test(teks), { error: 'Password harus memuat minimal satu huruf.' })
+  .refine((teks) => teks === '' || /[0-9]/.test(teks), { error: 'Password harus memuat minimal satu angka.' });
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+const isianStaf = z.object({
+  nama: z
+    .string()
+    .trim()
+    .min(1, { error: 'Nama wajib diisi.', abort: true })
+    .min(3, { error: 'Nama minimal 3 karakter.' })
+    .max(100, { error: 'Nama paling banyak 100 karakter.' }),
+  email: isianEmail,
+  peran: z.enum(NILAI_PERAN_STAF, { error: 'Pilih peran admin atau staf dapur.' }),
+  password: isianPassword,
+  konfirmasiPassword: z.string(),
+  // Checkbox yang dicentang mengirim 'true'; yang tidak dicentang tidak dikirim sama sekali, jadi dianggap 'false'.
+  statusAktif: z
+    .enum(['true', 'false'], { error: 'Status tidak valid.' })
+    .default('false')
+    .transform((teks) => teks === 'true'),
+});
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+const cekPasswordSama = (data: { password: string; konfirmasiPassword: string }) =>
+  data.password === data.konfirmasiPassword;
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+// Tanpa `when`, Zod melewati pengecekan ini selama ada kolom lain yang salah (misalnya nama kosong), sehingga
+// admin baru tahu konfirmasinya salah pada percobaan kedua.
+const OPSI_PASSWORD_SAMA: Parameters<typeof isianStaf.refine>[1] = {
+  error: 'Konfirmasi password tidak sama.',
+  path: ['konfirmasiPassword'],
+  when: (payload) =>
+    isianStaf.pick({ password: true, konfirmasiPassword: true }).safeParse(payload.value).success,
+};
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+// Form ubah: password boleh kosong (tidak diganti).
+export const skemaUbahStaf = isianStaf.refine(cekPasswordSama, OPSI_PASSWORD_SAMA);
+
+// [AI] prompt: "Buat form tambah dan ubah akun staf dengan validasi server lengkap dan pesan galat spesifik, password di-hash bcrypt, dan sesi akun dihapus saat password, peran, atau status aktifnya berubah."
+//   Tugas 8 · Willy
+// Form tambah: sama, tetapi password wajib diisi (ck_pengguna_login juga menolak staf tanpa password).
+export const skemaTambahStaf = isianStaf
+  .extend({ password: z.string().min(1, { error: 'Password wajib diisi.', abort: true }).pipe(isianPassword) })
+  .refine(cekPasswordSama, OPSI_PASSWORD_SAMA);
