@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
+import { wajibPeran } from '@/lib/auth';
 import { hariIniWIB } from '@/lib/util/waktu-wib';
 import { ubahPengeluaran } from '@/modul/akun-laporan/actions';
 import { FormPengeluaran } from '@/modul/akun-laporan/komponen/form-pengeluaran';
@@ -10,8 +11,12 @@ import { ubahKeIdPengeluaran } from '@/modul/akun-laporan/validasi';
 export const metadata = { title: 'Ubah pengeluaran' };
 
 // [AI] prompt: "Buat halaman /admin/pengeluaran/[id]/ubah yang memuat data pengeluaran dari basis data ke form, serta Server Action ubahPengeluaran."
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
 // Id tidak sah (abc, 0, angka terlalu besar) dan id yang tidak ada sama-sama menghasilkan halaman 404.
 export default async function HalamanUbahPengeluaran({ params }: PageProps<'/admin/pengeluaran/[id]/ubah'>) {
+  await wajibPeran('admin');
+
   const { id } = await params; // Next.js 16: params adalah Promise
   const idPengeluaran = ubahKeIdPengeluaran(id);
   if (idPengeluaran === null) notFound();
