@@ -1,6 +1,6 @@
 'use server';
 
-import { and, eq, like } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -12,12 +12,12 @@ import { formatAngka } from '@/lib/util/format-angka';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { catatMutasiStok } from './stok';
 import {
-  AWALAN_BATAL,
   buatKeteranganBatal,
   buatKeteranganKoreksi,
   formatSelisihDariMili,
   hitungSelisihMili,
   jumlahBertanda,
+  PESAN_PENYESUAIAN_TERKUNCI,
   skemaPenyesuaian,
   skemaUbahPenyesuaian,
   sudahBarisPembatalan,
@@ -50,7 +50,7 @@ function ambilIsianForm(formData: FormData): Record<string, string> {
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
 // Helper transaksi bersama: mengambil baris penyesuaian, mengunci baris bahan_baku dengan FOR UPDATE,
-// lalu memastikan baris tersebut belum pernah dibatalkan sebelum mutasi stok dijalankan.
+// lalu memastikan baris itu masih mutasi stok terakhir untuk bahannya.
 async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
   const [riwayat] = await tx
     .select({
@@ -76,7 +76,7 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
   }
 
   // Kunci baris bahan_baku lebih dulu agar dua permintaan bersamaan (misal batal ganda)
-  // berjalan berurutan sebelum memeriksa penanda pembatalan atau stok.
+  // berjalan berurutan sebelum memeriksa baris terakhir atau stok.
   const [bahan] = await tx
     .select({
       idBahan: bahanBaku.idBahan,
@@ -94,23 +94,18 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
     throw new GalatAplikasi('BAHAN_TIDAK_ADA', 'Bahan baku tidak ditemukan.');
   }
 
-  const [pembatal] = await tx
+  // [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+  // stok_sesudah membentuk rantai per bahan, jadi mengubah baris lama membuat baris sesudahnya salah.
+  // Diperiksa SETELAH bahan dikunci agar tidak ada mutasi lain yang menyusul di antaranya.
+  const [terakhir] = await tx
     .select({ idRiwayat: riwayatStok.idRiwayat })
     .from(riwayatStok)
-    .where(
-      and(
-        eq(riwayatStok.idBahan, riwayat.idBahan),
-        eq(riwayatStok.jenis, 'penyesuaian'),
-        like(riwayatStok.keterangan, `${AWALAN_BATAL}${idRiwayat}] %`),
-      ),
-    )
+    .where(eq(riwayatStok.idBahan, riwayat.idBahan))
+    .orderBy(desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat))
     .limit(1);
 
-  if (pembatal) {
-    throw new GalatAplikasi(
-      'SUDAH_DIBATALKAN',
-      'Penyesuaian stok ini sudah pernah dibatalkan.',
-    );
+  if (terakhir?.idRiwayat !== idRiwayat) {
+    throw new GalatAplikasi('BUKAN_TERAKHIR', PESAN_PENYESUAIAN_TERKUNCI);
   }
 
   return { riwayat, bahan };

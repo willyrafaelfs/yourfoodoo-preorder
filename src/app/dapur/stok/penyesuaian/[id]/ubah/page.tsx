@@ -3,12 +3,12 @@ import { notFound } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
-import { formatAngka } from '@/lib/util/format-angka';
 import { formatWaktu } from '@/lib/util/waktu-wib';
 import { ubahPenyesuaian } from '@/modul/pembayaran-produksi/actions';
 import { FormPenyesuaian } from '@/modul/pembayaran-produksi/komponen/form-penyesuaian';
 import { ambilPenyesuaianById } from '@/modul/pembayaran-produksi/queries';
 import {
+  PESAN_PENYESUAIAN_TERKUNCI,
   sudahBarisPembatalan,
   ubahKeIdRiwayat,
 } from '@/modul/pembayaran-produksi/validasi';
@@ -42,13 +42,14 @@ export default async function HalamanUbahPenyesuaian({
         deskripsi={`Dicatat oleh ${riwayat.namaPencatat} pada ${formatWaktu(riwayat.waktu)}.`}
       />
 
-      {riwayat.sudahDibatalkan || adalahPembatalan ? (
+      {/* [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus) */}
+      {!riwayat.bisaDiubah || adalahPembatalan ? (
         <div className="space-y-4">
           <Alert variant="destructive">
             <AlertDescription>
               {adalahPembatalan
                 ? 'Baris pembatalan tidak dapat diubah. Silakan catat penyesuaian baru bila diperlukan.'
-                : `Penyesuaian ini (${arahAwal === 'kurangi' ? '-' : '+'}${formatAngka(jumlahAwal)} ${riwayat.satuan}) sudah pernah dibatalkan sehingga tidak dapat diubah lagi.`}
+                : PESAN_PENYESUAIAN_TERKUNCI}
             </AlertDescription>
           </Alert>
           <Button variant="outline" asChild>

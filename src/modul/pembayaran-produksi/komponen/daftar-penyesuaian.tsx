@@ -104,7 +104,8 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                   <span>{item.namaPencatat}</span>
                 </div>
 
-                {!sudahBatal && !adalahPembatalan && (
+                {/* [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus) */}
+                {item.bisaDiubah && !adalahPembatalan ? (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Button variant="outline" size="sm" className="h-9" asChild>
                       <Link
@@ -120,6 +121,8 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                       ringkasanJumlah={teksJumlah}
                     />
                   </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">terkunci</p>
                 )}
               </div>
             );

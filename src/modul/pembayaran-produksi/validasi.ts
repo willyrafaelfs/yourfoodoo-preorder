@@ -28,6 +28,11 @@ export const JUMLAH_MAKSIMUM = 99_999;
 export const AWALAN_BATAL = '[Batal #';
 export const AWALAN_KOREKSI = '[Koreksi #';
 
+// [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+// Satu kalimat yang sama untuk halaman ubah dan Server Action.
+export const PESAN_PENYESUAIAN_TERKUNCI =
+  'Hanya penyesuaian terakhir untuk bahan ini yang bisa diubah atau dihapus, karena sudah ada perubahan stok sesudahnya.';
+
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
 // Batas nilai INTEGER PostgreSQL untuk kolom id_bahan, dan integer aman JS untuk BIGINT id_riwayat.

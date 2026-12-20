@@ -1,8 +1,7 @@
 import 'server-only';
-import { and, asc, desc, eq, like } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bahanBaku, pengguna, riwayatStok } from '@/lib/db/skema';
-import { AWALAN_BATAL } from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
@@ -38,11 +37,22 @@ export async function ambilBahanAktifUntukPilihan() {
     .orderBy(asc(bahanBaku.namaBahan));
 }
 
+// [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+// SELECT DISTINCT ON (id_bahan) id_riwayat FROM riwayat_stok ORDER BY id_bahan, waktu DESC, id_riwayat DESC;
+// Semua jenis mutasi ikut dihitung: penyesuaian yang sudah disusul produksi atau pembelian bukan lagi yang terakhir.
+export async function ambilIdRiwayatTerakhirPerBahan(): Promise<Set<number>> {
+  const baris = await db
+    .selectDistinctOn([riwayatStok.idBahan], { idRiwayat: riwayatStok.idRiwayat })
+    .from(riwayatStok)
+    .orderBy(asc(riwayatStok.idBahan), desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat));
+  return new Set(baris.map((item) => item.idRiwayat));
+}
+
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
 // Mengambil riwayat mutasi bertipe 'penyesuaian' beserta nama bahan dan pencatatnya (urutan terbaru dulu).
 export async function ambilDaftarPenyesuaian() {
-  return db
+  const daftar = await db
     .select({
       idRiwayat: riwayatStok.idRiwayat,
       idBahan: riwayatStok.idBahan,
@@ -59,11 +69,15 @@ export async function ambilDaftarPenyesuaian() {
     .innerJoin(pengguna, eq(riwayatStok.dicatatOleh, pengguna.idPengguna))
     .where(eq(riwayatStok.jenis, 'penyesuaian'))
     .orderBy(desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat));
+
+  // [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+  const idTerakhir = await ambilIdRiwayatTerakhirPerBahan();
+  return daftar.map((baris) => ({ ...baris, bisaDiubah: idTerakhir.has(baris.idRiwayat) }));
 }
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
-// Membaca satu baris riwayat penyesuaian beserta info bahan dan status apakah sudah pernah dibatalkan.
+// Membaca satu baris riwayat penyesuaian beserta info bahan dan penanda apakah masih bisa diubah.
 export async function ambilPenyesuaianById(idRiwayat: number) {
   const [baris] = await db
     .select({
@@ -87,20 +101,7 @@ export async function ambilPenyesuaianById(idRiwayat: number) {
 
   if (!baris) return null;
 
-  const [pembatal] = await db
-    .select({ idRiwayat: riwayatStok.idRiwayat })
-    .from(riwayatStok)
-    .where(
-      and(
-        eq(riwayatStok.idBahan, baris.idBahan),
-        eq(riwayatStok.jenis, 'penyesuaian'),
-        like(riwayatStok.keterangan, `${AWALAN_BATAL}${idRiwayat}] %`),
-      ),
-    )
-    .limit(1);
-
-  return {
-    ...baris,
-    sudahDibatalkan: !!pembatal,
-  };
+  // [AI] prompt: "Lanjut" (langkah 1: kunci penyesuaian lama, hanya penyesuaian terakhir tiap bahan yang bisa diubah atau dihapus)
+  const idTerakhir = await ambilIdRiwayatTerakhirPerBahan();
+  return { ...baris, bisaDiubah: idTerakhir.has(baris.idRiwayat) };
 }
