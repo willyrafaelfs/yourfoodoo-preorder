@@ -145,6 +145,9 @@ export const MAKS_QTY_BELI = 99_999;
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
 //   Tugas 8 · Gerry
 export const MAKS_HARGA_SATUAN = 100_000_000;
+// [AI] prompt: "Total di atas kapasitas NUMERIC(12,2) hanya memunculkan 'Terjadi kesalahan pada server'. Periksa totalnya di validasi dengan pesan yang jelas."
+//   Tugas 8 · Gerry
+export const MAKS_TOTAL_BIAYA = 9_999_999_999.99;
 
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
 //   Tugas 8 · Gerry
@@ -249,6 +252,19 @@ export const skemaFormPo = z.object({
     .array(skemaBarisPo)
     .min(1, { error: 'Minimal 1 baris bahan harus diisi.' })
     .max(MAKS_BARIS_PO, { error: 'Maksimal 20 baris bahan dalam satu PO.' }),
+}).superRefine((data, context) => {
+  const totalBiaya = Number(
+    data.items
+      .reduce((total, item) => total + item.qtyDipesan * item.hargaSatuan, 0)
+      .toFixed(2),
+  );
+  if (totalBiaya > MAKS_TOTAL_BIAYA) {
+    context.addIssue({
+      code: 'custom',
+      error: 'Perkiraan total PO melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
+      path: ['items'],
+    });
+  }
 });
 
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
@@ -260,6 +276,7 @@ export type DataFormPo = z.infer<typeof skemaFormPo>;
 export const skemaBarisTerimaPo = z.object({
   idDetailPembelian: z.number().int().positive(),
   idBahan: z.number().int().positive(),
+  namaBahan: z.string().max(100).optional(),
   qtyDiterima: z
     .string()
     .trim()
@@ -321,9 +338,27 @@ export const skemaTerimaPo = z
       ),
     items: z.array(skemaBarisTerimaPo).min(1, { error: 'Minimal 1 item penerimaan.' }),
   })
-  .refine((data) => data.items.some((item) => item.qtyDiterima > 0), {
-    error: 'Minimal satu bahan harus memiliki jumlah diterima lebih dari 0.',
-    path: ['items'],
+  .superRefine((data, context) => {
+    if (!data.items.some((item) => item.qtyDiterima > 0)) {
+      context.addIssue({
+        code: 'custom',
+        error: 'Minimal satu bahan harus memiliki jumlah diterima lebih dari 0.',
+        path: ['items'],
+      });
+    }
+
+    const subtotal = data.items.reduce(
+      (total, item) => total + item.qtyDiterima * item.hargaSatuan,
+      0,
+    );
+    const totalBiaya = Number((subtotal + data.ongkirSupplier).toFixed(2));
+    if (totalBiaya > MAKS_TOTAL_BIAYA) {
+      context.addIssue({
+        code: 'custom',
+        error: 'Total biaya penerimaan melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
+        path: ['items'],
+      });
+    }
   });
 
   // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."

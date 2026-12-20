@@ -92,9 +92,16 @@ export function FormTerimaPo({
       })),
     });
     if (!hasilValidasi.success) {
+      const pesan = hasilValidasi.error.issues
+        .map((issue) => {
+          const indeksItem = issue.path[0] === 'items' ? Number(issue.path[1]) : -1;
+          if (!Number.isInteger(indeksItem) || indeksItem < 0) return issue.message;
+          return `${barisItem[indeksItem]?.namaBahan ?? `Baris ${indeksItem + 1}`}: ${issue.message}`;
+        })
+        .join(' ');
       setHasilAksi({
         berhasil: false,
-        pesan: hasilValidasi.error.issues[0]?.message ?? 'Periksa kembali jumlah penerimaan.',
+        pesan: pesan || 'Periksa kembali jumlah penerimaan.',
       });
       return;
     }
@@ -112,6 +119,7 @@ export function FormTerimaPo({
         items: barisItem.map((item) => ({
           idDetailPembelian: item.idDetailPembelian,
           idBahan: item.idBahan,
+          namaBahan: item.namaBahan,
           qtyDiterima: item.qtyDiterima,
           hargaSatuan: item.hargaSatuan,
         })),
