@@ -181,6 +181,14 @@ export function parseAngkaLokal(teks: string): number {
   return Number(memakaiPemisahRibuan ? angka.replace(/\./g, '') : angka);
 }
 
+// [AI] prompt: "Tidak usah mari kita perbaiki" (memperbaiki: jumlah PO berdesimal menjadi 1.000 kali lipat di form ubah dan penerimaan)
+//   Tugas 8 · Willy
+// Kebalikan parseAngkaLokal, untuk isian awal form dari kolom NUMERIC. Desimalnya harus koma, karena
+// "1.125" (titik dari basis data) akan dibaca parseAngkaLokal sebagai seribu seratus dua puluh lima.
+export function ubahKeIsianAngka(nilai: string | number): string {
+  return String(Number(nilai)).replace('.', ',');
+}
+
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
 //   Tugas 8 · Gerry
 export const skemaBarisPo = z.object({

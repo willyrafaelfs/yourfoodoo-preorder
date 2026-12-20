@@ -29,7 +29,7 @@ import { formatTanggal } from '@/lib/util/waktu-wib';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { hapusPO, terimaPO } from '../actions';
 import type { ambilDetailPembelianByNomor } from '../queries';
-import { parseAngkaLokal, skemaTerimaPo } from '../validasi';
+import { parseAngkaLokal, skemaTerimaPo, ubahKeIsianAngka } from '../validasi';
 
 // [AI] prompt: "Tambahkan form penerimaan di detail PO dan Server Action terimaPO yang dalam satu transaksi mencatat jumlah nyata, harga, dan ongkir, menambah stok lewat catatMutasiStok, memperbarui harga terakhir bahan, lalu mengubah status menjadi diterima."
 //   Tugas 8 · Gerry
@@ -63,10 +63,12 @@ export function FormTerimaPo({
       namaBahan: item.namaBahan,
       satuan: item.satuan,
       qtyDipesan: item.qtyDipesan,
-      qtyDiterima: String(
-        Number(detail.status === 'diterima' ? item.qtyDiterima ?? 0 : item.qtyDipesan),
+      // [AI] prompt: "Tidak usah mari kita perbaiki" (memperbaiki: jumlah PO berdesimal menjadi 1.000 kali lipat di form ubah dan penerimaan)
+      //   Tugas 8 · Willy
+      qtyDiterima: ubahKeIsianAngka(
+        detail.status === 'diterima' ? item.qtyDiterima ?? 0 : item.qtyDipesan,
       ),
-      hargaSatuan: String(Number(item.hargaSatuan)),
+      hargaSatuan: ubahKeIsianAngka(item.hargaSatuan),
     })),
   );
   const [hasilAksi, setHasilAksi] = useState<HasilAksi | null>(null);
@@ -210,7 +212,7 @@ export function FormTerimaPo({
                             Koma untuk desimal; 1.500 berarti seribu lima ratus dan 1,5 berarti satu setengah.
                           </p>
                           </div>
-                        ) : detail.status === 'dibatalkan' ? '—' : `${formatAngka(item.qtyDiterima)} ${item.satuan}`}
+                        ) : detail.status === 'dibatalkan' ? '—' : `${formatAngka(bacaAngkaForm(item.qtyDiterima))} ${item.satuan}`}
                       </TableCell>
                       <TableCell className="text-right">
                         {masihDipesan ? (
@@ -222,7 +224,7 @@ export function FormTerimaPo({
                             required
                             className="ml-auto w-32 text-right"
                           />
-                        ) : formatRupiah(item.hargaSatuan)}
+                        ) : formatRupiah(bacaAngkaForm(item.hargaSatuan))}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {masihDipesan || detail.status === 'diterima' ? formatRupiah(subtotal) : '—'}
