@@ -134,8 +134,9 @@ export function FormPenyesuaian({
         htmlFor="jumlah"
         wajib
         petunjuk={
+          // [AI] prompt: "Perbaiki ubahPenyesuaian agar mengubah baris penyesuaian terakhir secara langsung dan menyesuaikan stok dengan selisihnya dalam satu transaksi."
           modeUbah
-            ? `Jika arah atau jumlah diubah, selisihnya dicatat sebagai mutasi koreksi baru (maksimal ${JUMLAH_MAKSIMUM}).`
+            ? `Jika arah atau jumlah diubah, stok bahan ikut disesuaikan (maksimal ${JUMLAH_MAKSIMUM}).`
             : `Lebih dari 0, maksimal 3 angka desimal (maksimal ${JUMLAH_MAKSIMUM}). Satuan mengikuti bahan yang dipilih.`
         }
         galat={galat?.jumlah}

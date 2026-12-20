@@ -14,7 +14,6 @@ import { formatWaktu } from '@/lib/util/waktu-wib';
 import type { ambilDaftarPenyesuaian } from '../queries';
 import {
   ambilIdYangDibatalkan,
-  sudahBarisKoreksi,
   sudahBarisPembatalan,
 } from '../validasi';
 import { TombolBatalkan } from './tombol-batalkan';
@@ -58,7 +57,6 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
             const teksJumlah = `${sudahBertambah ? '+' : '-'}${formatAngka(Math.abs(angkaJumlah))} ${item.satuan}`;
             const sudahBatal = idSudahDibatalkan.has(item.idRiwayat);
             const adalahPembatalan = sudahBarisPembatalan(item.keterangan);
-            const adalahKoreksi = sudahBarisKoreksi(item.keterangan);
 
             return (
               <div
@@ -73,9 +71,6 @@ export function DaftarPenyesuaian({ daftar }: PropsDaftarPenyesuaian) {
                     )}
                     {adalahPembatalan && (
                       <Badge variant="secondary">Pembatalan</Badge>
-                    )}
-                    {adalahKoreksi && (
-                      <Badge variant="secondary">Koreksi</Badge>
                     )}
                   </div>
                   <Badge

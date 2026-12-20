@@ -10,10 +10,10 @@ import { GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
 import { bahanBaku, riwayatStok } from '@/lib/db/skema';
 import { formatAngka } from '@/lib/util/format-angka';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
+import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
 import { catatMutasiStok } from './stok';
 import {
   buatKeteranganBatal,
-  buatKeteranganKoreksi,
   formatSelisihDariMili,
   hitungSelisihMili,
   jumlahBertanda,
@@ -52,13 +52,9 @@ function ambilIsianForm(formData: FormData): Record<string, string> {
 // Helper transaksi bersama: mengambil baris penyesuaian, mengunci baris bahan_baku dengan FOR UPDATE,
 // lalu memastikan baris itu masih mutasi stok terakhir untuk bahannya.
 async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
-  const [riwayat] = await tx
-    .select({
-      idRiwayat: riwayatStok.idRiwayat,
-      idBahan: riwayatStok.idBahan,
-      jumlah: riwayatStok.jumlah,
-      keterangan: riwayatStok.keterangan,
-    })
+  // Di sini hanya dicari bahannya; jumlah dibaca setelah bahan dikunci.
+  const [sasaran] = await tx
+    .select({ idBahan: riwayatStok.idBahan })
     .from(riwayatStok)
     .where(
       and(
@@ -68,7 +64,7 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
     )
     .limit(1);
 
-  if (!riwayat) {
+  if (!sasaran) {
     throw new GalatAplikasi(
       'RIWAYAT_TIDAK_ADA',
       'Data penyesuaian stok tidak ditemukan.',
@@ -86,7 +82,7 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
       statusAktif: bahanBaku.statusAktif,
     })
     .from(bahanBaku)
-    .where(eq(bahanBaku.idBahan, riwayat.idBahan))
+    .where(eq(bahanBaku.idBahan, sasaran.idBahan))
     .for('update')
     .limit(1);
 
@@ -97,14 +93,22 @@ async function kunciBahanDanCekRiwayat(tx: Transaksi, idRiwayat: number) {
   // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
   // stok_sesudah membentuk rantai per bahan, jadi mengubah baris lama membuat baris sesudahnya salah.
   // Diperiksa SETELAH bahan dikunci agar tidak ada mutasi lain yang menyusul di antaranya.
-  const [terakhir] = await tx
-    .select({ idRiwayat: riwayatStok.idRiwayat })
+  // [AI] prompt: "Perbaiki ubahPenyesuaian agar mengubah baris penyesuaian terakhir secara langsung dan menyesuaikan stok dengan selisihnya dalam satu transaksi."
+  // Jumlah lama ikut dibaca di sini, sebab staf lain bisa saja baru mengubahnya saat kita menunggu kunci.
+  const [riwayat] = await tx
+    .select({
+      idRiwayat: riwayatStok.idRiwayat,
+      idBahan: riwayatStok.idBahan,
+      jumlah: riwayatStok.jumlah,
+      stokSesudah: riwayatStok.stokSesudah,
+      keterangan: riwayatStok.keterangan,
+    })
     .from(riwayatStok)
-    .where(eq(riwayatStok.idBahan, riwayat.idBahan))
+    .where(eq(riwayatStok.idBahan, sasaran.idBahan))
     .orderBy(desc(riwayatStok.waktu), desc(riwayatStok.idRiwayat))
     .limit(1);
 
-  if (terakhir?.idRiwayat !== idRiwayat) {
+  if (riwayat?.idRiwayat !== idRiwayat) {
     throw new GalatAplikasi('BUKAN_TERAKHIR', PESAN_PENYESUAIAN_TERKUNCI);
   }
 
@@ -193,10 +197,11 @@ export async function tambahPenyesuaian(
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
-// Mengubah catatan penyesuaian stok:
+// [AI] prompt: "Perbaiki ubahPenyesuaian agar mengubah baris penyesuaian terakhir secara langsung dan menyesuaikan stok dengan selisihnya dalam satu transaksi."
+// Mengubah penyesuaian terakhir langsung di barisnya:
 // - idBahan tetap milik baris awal (tidak membaca idBahan dari form).
-// - Jika arah dan jumlah tidak berubah, hanya memperbarui keterangan tanpa menyentuh stok.
-// - Jika arah atau jumlah berubah, angka baris lama dibiarkan utuh dan selisihnya dicatat sebagai mutasi baru.
+// - Stok bahan digeser sebesar selisih jumlah baru - jumlah lama, bukan sebesar jumlah baru.
+// - waktu dan dicatat_oleh tidak diubah, karena keduanya mencatat kejadian aslinya.
 export async function ubahPenyesuaian(
   idRiwayat: number,
   _stateSebelum: HasilAksi,
@@ -228,8 +233,6 @@ export async function ubahPenyesuaian(
   }
 
   try {
-    const staf = await ambilPenggunaSementara('staf_dapur');
-
     await db.transaction(async (tx) => {
       const { riwayat, bahan } = await kunciBahanDanCekRiwayat(tx, id);
 
@@ -246,38 +249,41 @@ export async function ubahPenyesuaian(
         hasil.data.jumlah,
       );
 
-      // Angka dan arah sama: cukup perbarui keterangan tanpa mutasi stok baru.
-      if (selisihMili === 0) {
-        if (hasil.data.keterangan !== (riwayat.keterangan ?? '')) {
-          await tx
-            .update(riwayatStok)
-            .set({ keterangan: hasil.data.keterangan })
-            .where(eq(riwayatStok.idRiwayat, id));
+      let stokSesudah = riwayat.stokSesudah;
+
+      // Selisih nol berarti hanya keterangan yang berubah, jadi stok tidak disentuh.
+      if (selisihMili !== 0) {
+        if (!bahan.statusAktif) {
+          throw new GalatAplikasi(
+            'BAHAN_NONAKTIF',
+            `Bahan "${bahan.namaBahan}" sudah nonaktif sehingga stoknya tidak bisa dikoreksi.`,
+          );
         }
-        return;
-      }
 
-      if (!bahan.statusAktif) {
-        throw new GalatAplikasi(
-          'BAHAN_NONAKTIF',
-          `Bahan "${bahan.namaBahan}" sudah nonaktif sehingga stoknya tidak bisa dikoreksi.`,
+        const stokMili = Math.round(Number(bahan.stokSaatIni) * 1000);
+        if (stokMili + selisihMili < 0) {
+          const kurang = formatSelisihDariMili(Math.abs(selisihMili));
+          throw new GalatAplikasi(
+            'STOK_KURANG',
+            `Stok ${bahan.namaBahan} saat ini (${formatAngka(bahan.stokSaatIni)} ${bahan.satuan}) tidak cukup untuk dikoreksi sebesar -${formatAngka(kurang)} ${bahan.satuan}.`,
+          );
+        }
+
+        stokSesudah = await ubahStokBahan(
+          tx,
+          riwayat.idBahan,
+          formatSelisihDariMili(selisihMili),
         );
       }
 
-      const stokMili = Math.round(Number(bahan.stokSaatIni) * 1000);
-      if (stokMili + selisihMili < 0) {
-        const kurang = formatSelisihDariMili(Math.abs(selisihMili));
-        throw new GalatAplikasi(
-          'STOK_KURANG',
-          `Stok ${bahan.namaBahan} saat ini (${formatAngka(bahan.stokSaatIni)} ${bahan.satuan}) tidak cukup untuk dikoreksi sebesar -${formatAngka(kurang)} ${bahan.satuan}.`,
-        );
-      }
-
-      const selisih = formatSelisihDariMili(selisihMili);
-      await catatMutasiStok(tx, riwayat.idBahan, selisih, 'penyesuaian', {
-        dicatatOleh: staf.idPengguna,
-        keterangan: buatKeteranganKoreksi(id, hasil.data.keterangan),
-      });
+      await tx
+        .update(riwayatStok)
+        .set({
+          jumlah: jumlahBertanda(hasil.data.arah, hasil.data.jumlah),
+          stokSesudah,
+          keterangan: hasil.data.keterangan,
+        })
+        .where(eq(riwayatStok.idRiwayat, id));
     });
   } catch (e) {
     return {

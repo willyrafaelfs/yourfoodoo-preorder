@@ -24,9 +24,8 @@ export const JUMLAH_MAKSIMUM = 99_999;
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
-// Awalan khusus pada kolom keterangan untuk menandai mutasi koreksi dan pembatalan tanpa mengubah skema.
+// Awalan khusus pada kolom keterangan untuk menandai mutasi pembatalan tanpa mengubah skema.
 export const AWALAN_BATAL = '[Batal #';
-export const AWALAN_KOREKSI = '[Koreksi #';
 
 // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
 // Satu kalimat yang sama untuk halaman ubah dan Server Action.
@@ -145,22 +144,13 @@ export function formatSelisihDariMili(selisihMili: number): string {
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
-// Penanda sistem di keterangan untuk melacak baris pembatalan & koreksi dalam skema yang ada.
+// Penanda sistem di keterangan untuk melacak baris pembatalan dalam skema yang ada.
 export function buatKeteranganBatal(
   idRiwayat: number,
   keteranganAsal: string | null,
 ): string {
   const isi = keteranganAsal?.trim() || 'Penyesuaian dibatalkan';
   return `${AWALAN_BATAL}${idRiwayat}] ${isi}`.slice(0, 255);
-}
-
-// [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
-//   Tugas 7 · Adelio
-export function buatKeteranganKoreksi(
-  idRiwayat: number,
-  keteranganBaru: string,
-): string {
-  return `${AWALAN_KOREKSI}${idRiwayat}] ${keteranganBaru.trim()}`.slice(0, 255);
 }
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
@@ -177,10 +167,4 @@ export function ambilIdYangDibatalkan(
 //   Tugas 7 · Adelio
 export function sudahBarisPembatalan(keterangan: string | null): boolean {
   return ambilIdYangDibatalkan(keterangan) !== null;
-}
-
-// [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
-//   Tugas 7 · Adelio
-export function sudahBarisKoreksi(keterangan: string | null): boolean {
-  return !!keterangan && /^\[Koreksi #\d+\]\s/.test(keterangan);
 }
