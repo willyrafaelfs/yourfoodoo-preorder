@@ -35,7 +35,7 @@ export default async function HalamanUbahPo({
 
   const [daftarSupplier, daftarBahan] = await Promise.all([
     ambilSupplierAktifUntukPilihan(),
-    ambilBahanAktifUntukPilihan(),
+    ambilBahanAktifUntukPilihan(detail.items.map((item) => item.idBahan)),
   ]);
   const aksiSimpan = ubahPO.bind(null, nomor);
 

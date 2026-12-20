@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   bahanBaku,
@@ -92,16 +92,21 @@ export async function ambilSupplierAktifUntukPilihan() {
 // [AI] prompt: "Buat query daftar pembelian bahan dengan supplier, jumlah item, dan total, lalu halaman /admin/pembelian sesuai wireframe W-14 dengan filter jenis dan status."
 //   Tugas 8 · Gerry
 // Pilihan bahan aktif untuk form PO beserta satuan dan harga satuan terakhir sebagai isian awal.
-export async function ambilBahanAktifUntukPilihan() {
+export async function ambilBahanAktifUntukPilihan(idBahanPoLama: number[] = []) {
   return db
     .select({
       idBahan: bahanBaku.idBahan,
       namaBahan: bahanBaku.namaBahan,
       satuan: bahanBaku.satuan,
       hargaSatuanTerakhir: bahanBaku.hargaSatuanTerakhir,
+      statusAktif: bahanBaku.statusAktif,
     })
     .from(bahanBaku)
-    .where(eq(bahanBaku.statusAktif, true))
+    .where(
+      idBahanPoLama.length > 0
+        ? or(eq(bahanBaku.statusAktif, true), inArray(bahanBaku.idBahan, idBahanPoLama))
+        : eq(bahanBaku.statusAktif, true),
+    )
     .orderBy(asc(bahanBaku.namaBahan));
 }
 
