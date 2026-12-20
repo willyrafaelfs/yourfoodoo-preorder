@@ -3,8 +3,11 @@
 // Isi tabel dibuat oleh drizzle-kit pull (bukan AI); jangan ubah nama tabel, kolom, atau constraint.
 
 // [AI] prompt: "Hubungkan aplikasi ke basis data PostgreSQL hasil Tugas 6 memakai Drizzle ORM dan driver pg, lalu buat skema Drizzle dengan drizzle-kit pull dan bagi per modul sesuai pemilik tabelnya."
+// [AI] prompt: "Buat skrip db/sql/06_sesi.sql untuk tabel sesi yang menyimpan hash token, tambahkan sesi ke 00_reset.sql dan definisi Drizzle-nya, lalu pasang bcryptjs."
+//   Tugas 8 · Willy
+// `index` dan `char` ditambahkan untuk tabel sesi.
 // Baris import ditulis ulang saat hasil pull dibagi per modul (referensi foreign key lintas file).
-import { pgTable, foreignKey, unique, check, integer, numeric, varchar, text, boolean, timestamp, date } from 'drizzle-orm/pg-core';
+import { pgTable, foreignKey, unique, check, index, integer, char, numeric, varchar, text, boolean, timestamp, date } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // [AI] prompt: "Hubungkan aplikasi ke basis data PostgreSQL hasil Tugas 6 memakai Drizzle ORM dan driver pg, lalu buat skema Drizzle dengan drizzle-kit pull dan bagi per modul sesuai pemilik tabelnya."
@@ -58,4 +61,26 @@ export const pengeluaranOperasional = pgTable("pengeluaran_operasional", {
 		}).onDelete("restrict"),
 	check("ck_pengeluaran_kategori", sql`(kategori)::text = ANY ((ARRAY['utilitas'::character varying, 'transportasi'::character varying])::text[])`),
 	check("ck_pengeluaran_nominal", sql`nominal > (0)::numeric`),
+]);
+
+// [AI] prompt: "Buat skrip db/sql/06_sesi.sql untuk tabel sesi yang menyimpan hash token, tambahkan sesi ke 00_reset.sql dan definisi Drizzle-nya, lalu pasang bcryptjs."
+//   Tugas 8 · Willy
+// Tabel 14 `sesi`: satu baris per login yang masih berlaku. Ditulis tangan agar cocok dengan db/sql/06_sesi.sql
+// (bukan hasil drizzle-kit pull).
+// - id_sesi             : hash SHA-256 dari token di cookie, bukan token mentahnya.
+// - fk_sesi_pengguna    : ON DELETE CASCADE, sesi ikut terhapus saat akunnya dihapus.
+// - ck_sesi_kedaluwarsa : waktu kedaluwarsa harus sesudah waktu dibuat.
+export const sesi = pgTable("sesi", {
+	idSesi: char("id_sesi", { length: 64 }).primaryKey(),
+	idPengguna: integer("id_pengguna").notNull(),
+	dibuatPada: timestamp("dibuat_pada", { withTimezone: true }).defaultNow().notNull(),
+	kedaluwarsaPada: timestamp("kedaluwarsa_pada", { withTimezone: true }).notNull(),
+}, (table) => [
+	index("idx_sesi_id_pengguna").on(table.idPengguna),
+	foreignKey({
+			columns: [table.idPengguna],
+			foreignColumns: [pengguna.idPengguna],
+			name: "fk_sesi_pengguna"
+		}).onDelete("cascade"),
+	check("ck_sesi_kedaluwarsa", sql`kedaluwarsa_pada > dibuat_pada`),
 ]);
