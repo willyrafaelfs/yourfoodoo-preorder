@@ -4,7 +4,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { ambilPenggunaSementara, wajibPeran } from '@/lib/auth';
+import { wajibPeran } from '@/lib/auth';
 import { db, type Transaksi } from '@/lib/db';
 import { GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
 import { bahanBaku, pembayaran, pesanan, riwayatStok } from '@/lib/db/skema';
@@ -129,6 +129,10 @@ export async function tambahPenyesuaian(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran di setiap halaman dan Server Action modul verifikasi dan stok dapur sesuai hak akses Tugas 5, isi dicatat_oleh dan diverifikasi_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-adelio.md."
+  //   Tugas 8 · Adelio
+  // Di luar try/catch karena redirect() melempar error khusus.
+  const staf = await wajibPeran('staf_dapur');
   const nilai = ambilIsianForm(formData);
   const hasil = skemaPenyesuaian.safeParse(nilai);
 
@@ -142,8 +146,6 @@ export async function tambahPenyesuaian(
   }
 
   try {
-    // SEMENTARA sampai Auth.js dipasang di Tugas 8: memakai staf dapur aktif pertama.
-    const staf = await ambilPenggunaSementara('staf_dapur');
     const selisih = jumlahBertanda(hasil.data.arah, hasil.data.jumlah);
 
     await db.transaction(async (tx) => {
@@ -183,7 +185,7 @@ export async function tambahPenyesuaian(
       }
 
       await catatMutasiStok(tx, hasil.data.idBahan, selisih, 'penyesuaian', {
-        dicatatOleh: staf.idPengguna,
+        dicatatOleh: staf.idPengguna, // dari sesi, bukan dari form
         keterangan: hasil.data.keterangan,
       });
     });
@@ -213,6 +215,9 @@ export async function ubahPenyesuaian(
   _stateSebelum: HasilAksi,
   formData: FormData,
 ): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran di setiap halaman dan Server Action modul verifikasi dan stok dapur sesuai hak akses Tugas 5, isi dicatat_oleh dan diverifikasi_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-adelio.md."
+  //   Tugas 8 · Adelio
+  await wajibPeran('staf_dapur');
   const nilai = {
     arah: String(formData.get('arah') ?? ''),
     jumlah: String(formData.get('jumlah') ?? ''),
@@ -303,6 +308,9 @@ export async function ubahPenyesuaian(
 // Menghapus penyesuaian terakhir dan mengembalikan stok seperti sebelum penyesuaian itu dicatat.
 // Keduanya dalam satu transaksi: bila salah satu gagal, stok dan riwayat sama-sama tidak berubah.
 export async function hapusPenyesuaian(idRiwayat: number): Promise<HasilAksi> {
+  // [AI] prompt: "Pasang wajibPeran di setiap halaman dan Server Action modul verifikasi dan stok dapur sesuai hak akses Tugas 5, isi dicatat_oleh dan diverifikasi_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-adelio.md."
+  //   Tugas 8 · Adelio
+  await wajibPeran('staf_dapur');
   const id = ubahKeIdRiwayat(idRiwayat);
   if (id === null) {
     return { berhasil: false, pesan: 'Data penyesuaian stok tidak ditemukan.' };

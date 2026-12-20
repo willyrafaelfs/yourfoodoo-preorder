@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
+import { wajibPeran } from '@/lib/auth';
 import { formatWaktu } from '@/lib/util/waktu-wib';
 import { ubahPenyesuaian } from '@/modul/pembayaran-produksi/actions';
 import { FormPenyesuaian } from '@/modul/pembayaran-produksi/komponen/form-penyesuaian';
@@ -22,6 +23,9 @@ export const metadata = { title: 'Ubah penyesuaian stok' };
 export default async function HalamanUbahPenyesuaian({
   params,
 }: PageProps<'/dapur/stok/penyesuaian/[id]/ubah'>) {
+  // [AI] prompt: "Pasang wajibPeran di setiap halaman dan Server Action modul verifikasi dan stok dapur sesuai hak akses Tugas 5, isi dicatat_oleh dan diverifikasi_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-adelio.md."
+  //   Tugas 8 · Adelio
+  await wajibPeran('staf_dapur');
   const { id } = await params; // Next.js 16: params adalah Promise
   const idRiwayat = ubahKeIdRiwayat(id);
   if (idRiwayat === null) notFound();

@@ -22,12 +22,15 @@ type PropsDaftarPenyesuaian = {
   daftar: Awaited<ReturnType<typeof ambilDaftarPenyesuaian>>;
   // [AI] prompt: "Tambahkan filter bahan lewat ?bahan=<id> dan batasi riwayat penyesuaian menjadi 30 baris terbaru di halaman /dapur/stok."
   filter: ReactNode; // form filter, dirakit di halaman
+  // [AI] prompt: "Pasang wajibPeran di setiap halaman dan Server Action modul verifikasi dan stok dapur sesuai hak akses Tugas 5, isi dicatat_oleh dan diverifikasi_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-adelio.md."
+  //   Tugas 8 · Adelio
+  bisaMengubah: boolean; // false untuk admin; pengaman sebenarnya tetap wajibPeran() di Server Action
 };
 
 // [AI] prompt: "Lanjutkan ke Langkah 4 (Alternatif 1: append-only untuk mutasi angka): perbarui validasi, queries, actions, komponen, dan buat halaman /dapur/stok/penyesuaian/[id]/ubah."
 //   Tugas 7 · Adelio
 // Menampilkan log penyesuaian stok beserta aksi Ubah dan Hapus pada baris yang masih bisa diubah.
-export function DaftarPenyesuaian({ daftar, filter }: PropsDaftarPenyesuaian) {
+export function DaftarPenyesuaian({ daftar, filter, bisaMengubah }: PropsDaftarPenyesuaian) {
   return (
     // scroll-mt: judul tidak tertutup menu dapur yang menempel di atas saat membuka #riwayat.
     <Card id="riwayat" className="scroll-mt-36">
@@ -85,7 +88,7 @@ export function DaftarPenyesuaian({ daftar, filter }: PropsDaftarPenyesuaian) {
                 </div>
 
                 {/* [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server." */}
-                {item.bisaDiubah ? (
+                {!bisaMengubah ? null : item.bisaDiubah ? (
                   // Tinggi tombol Hapus disamakan dengan Ubah agar mudah ditekan di HP.
                   <div className="flex flex-wrap gap-2 pt-1 [&>button]:h-9">
                     <Button variant="outline" size="sm" className="h-9" asChild>
