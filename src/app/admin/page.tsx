@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
+import { wajibPeran } from '@/lib/auth';
 import { db } from '@/lib/db';
 import {
   bahanBaku,
@@ -55,8 +56,12 @@ async function ambilJumlahBarisTabel() {
 }
 
 // [AI] prompt: "Siapkan shadcn/ui, tema warna dan font yang dipakai semua modul, komponen umum untuk halaman daftar dan form, serta layout area toko, admin, dan dapur dengan menu navigasi ke seluruh halaman W-01 sampai W-22."
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
 // Placeholder W-07. Kartu "Cek koneksi basis data" adalah bukti fondasi tersambung ke basis data Tugas 6.
 export default async function HalamanDashboard() {
+  await wajibPeran('admin');
+
   let daftarJumlah: Awaited<ReturnType<typeof ambilJumlahBarisTabel>> = [];
   let adaGalat = false;
   try {

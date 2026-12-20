@@ -21,11 +21,11 @@ Pola satu fitur CRUD (daftar, tambah, ubah, hapus) ada di `docs/POLA-CRUD.md`.
 | Drizzle ORM + drizzle-kit | 0.45 / 0.31, driver `pg` | |
 | PostgreSQL | 18 (lokal `yourfoodoo_dev`, Neon untuk produksi) | |
 
-Auth.js, Netlify, dan Netlify Blobs baru dipasang mulai Tugas 8. Login sementara: `ambilPenggunaSementara()` di `src/lib/auth.ts`.
+Login email + password memakai session di server (tabel `sesi`), bukan Auth.js; lihat bagian 8. Login Google pelanggan dikerjakan di Tugas 9.
 
 **Next.js 16** (bisa berbeda dari data latihmu):
 - `params` dan `searchParams` pada page/layout adalah **Promise** → `const { id } = await params;`
-- `middleware.ts` sudah diganti `proxy.ts` (belum dipakai di Tugas 7).
+- `middleware.ts` sudah diganti `proxy.ts` (`src/proxy.ts`, penyaring cookie sesi).
 - Turbopack adalah bundler default untuk `dev` dan `build`.
 - Form memakai Server Actions + `useActionState` (dari `react`) dan `useFormStatus` (dari `react-dom`). React 19 mengosongkan form setelah action selesai, jadi isian dikembalikan lewat `state.nilai` lalu dipasang ke `defaultValue`.
 - `redirect()` bekerja dengan melempar error khusus → panggil **di luar** `try/catch`.
@@ -59,7 +59,7 @@ src/
     db/                        koneksi (index.ts), skema/ per modul, galat.ts
     util/                      format-rupiah, format-angka, waktu-wib, hasil-aksi
     aturan/                    aturan bisnis ab-<nomor>-<nama>.ts (dipakai tahap berikutnya)
-    auth.ts                    pengguna SEMENTARA (diganti Auth.js di Tugas 8)
+    auth.ts                    sesi login, wajibPeran(), wajibPeranApi()
   components/
     ui/                        komponen shadcn (hasil CLI)
     umum/                      komponen bersama semua modul
@@ -118,6 +118,26 @@ File hasil generator (create-next-app, shadcn CLI, drizzle-kit pull) diberi satu
 - Warna hanya lewat token tema (`bg-primary`, `text-muted-foreground`, `text-destructive`, `bg-sukses-latar`, ...), bukan kode warna di komponen.
 - Uang dengan `formatRupiah`, jumlah bahan dengan `formatAngka`, tanggal dengan `formatTanggal`, waktu dengan `formatWaktu`, hari ini dengan `hariIniWIB()`.
 - Halaman dapur dirancang untuk HP (tombol besar); halaman admin harus tetap rapi di layar HP.
+
+<!-- [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran." · Tugas 8 · Willy -->
+## 8. Autentikasi dan hak akses
+
+Sesi disimpan di tabel `sesi`; cookie `yf_sesi` hanya berisi token acak. Semua fungsi ada di `src/lib/auth.ts`.
+
+| Tempat | Fungsi | Bila gagal |
+| --- | --- | --- |
+| **Setiap** `page.tsx` di `/admin` dan `/dapur` | `await wajibPeran('admin')` | redirect ke `/masuk` atau `/tidak-berhak` |
+| **Setiap** Server Action | `await wajibPeran('admin')` | sama |
+| Route Handler (`route.ts`) | `await wajibPeranApi('admin')` | Response JSON 401 atau 403 |
+| Layout (hanya menampilkan nama) | `await ambilPenggunaMasuk()` | `null` |
+
+- Panggil di baris **paling atas**, sebelum membaca data dan **di luar `try/catch`** (`redirect()` melempar error khusus).
+- `src/proxy.ts` dan layout **bukan** pengaman: proxy hanya melihat ada tidaknya cookie, dan layout tidak dijalankan ulang saat berpindah halaman.
+- Kolom seperti `dicatat_oleh` diisi dari hasil `wajibPeran()`, bukan dari form.
+- `ambilPenggunaSementara()` sudah usang; jangan dipakai di kode baru.
+
+Hak akses: `/admin/**` hanya `admin`. `/dapur` dan `/dapur/stok` boleh `admin` dan `staf_dapur`.
+Aksi catat, ubah, dan hapus penyesuaian stok hanya `staf_dapur`. Contoh kode ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <!-- BEGIN:nextjs-agent-rules -->
 

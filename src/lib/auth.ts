@@ -4,6 +4,7 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { and, asc, eq, gt, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { GalatAplikasi } from '@/lib/db/galat';
@@ -117,6 +118,41 @@ export async function ambilPenggunaMasuk(): Promise<PenggunaMasuk | null> {
   if (!baris) return null;
   // Kolom peran bertipe VARCHAR; isinya dijamin salah satu Peran oleh ck_pengguna_peran.
   return { ...baris, peran: baris.peran as Peran };
+}
+
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
+/**
+ * Untuk SETIAP page.tsx dan SETIAP Server Action yang dilindungi, dipanggil paling atas (sebelum try/catch).
+ * Tanpa sesi → redirect('/masuk'). Peran tidak termasuk daftar → redirect('/tidak-berhak').
+ */
+// Harus di luar try/catch karena redirect() bekerja dengan melempar error khusus; di dalam try, error itu
+// tertangkap catch dan pengguna malah melihat pesan galat.
+export async function wajibPeran(...peran: Peran[]): Promise<PenggunaMasuk> {
+  const penggunaMasuk = await ambilPenggunaMasuk();
+  if (!penggunaMasuk) redirect('/masuk');
+  if (!peran.includes(penggunaMasuk.peran)) redirect('/tidak-berhak');
+  return penggunaMasuk;
+}
+
+// [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
+//   Tugas 8 · Willy
+/**
+ * Untuk Route Handler (endpoint JSON). Mengembalikan PenggunaMasuk, atau Response JSON
+ * 401 { galat: 'Silakan masuk terlebih dahulu.' } / 403 { galat: 'Anda tidak berhak mengakses data ini.' }.
+ * Pemakaian: const hasil = await wajibPeranApi('admin'); if (hasil instanceof Response) return hasil;
+ */
+// Pemanggil endpoint adalah kode (fetch), bukan orang, jadi dijawab dengan status HTTP, bukan diarahkan ke halaman.
+// 401 = belum dikenal (belum masuk), 403 = dikenal tetapi tidak berhak.
+export async function wajibPeranApi(...peran: Peran[]): Promise<PenggunaMasuk | Response> {
+  const penggunaMasuk = await ambilPenggunaMasuk();
+  if (!penggunaMasuk) {
+    return Response.json({ galat: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
+  }
+  if (!peran.includes(penggunaMasuk.peran)) {
+    return Response.json({ galat: 'Anda tidak berhak mengakses data ini.' }, { status: 403 });
+  }
+  return penggunaMasuk;
 }
 
 // [AI] prompt: "Buat utilitas bersama untuk format rupiah, format angka, tanggal WIB, hasil Server Action, penerjemah galat PostgreSQL, dan pengguna sementara sebelum fitur login dibuat di Tugas 8."
