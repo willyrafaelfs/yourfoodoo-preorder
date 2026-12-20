@@ -139,3 +139,74 @@ export function hitungSelisihMili(
 export function formatSelisihDariMili(selisihMili: number): string {
   return Number((selisihMili / 1000).toFixed(3)).toString();
 }
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Sama dengan isi ck_bayar_jenis di basis data.
+export const NILAI_JENIS_PEMBAYARAN = ['dp', 'pelunasan', 'lunas'] as const;
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+export type JenisPembayaran = (typeof NILAI_JENIS_PEMBAYARAN)[number];
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+export const LABEL_JENIS_PEMBAYARAN: Record<JenisPembayaran, string> = {
+  dp: 'DP',
+  pelunasan: 'Pelunasan',
+  lunas: 'Lunas',
+};
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Dipisah dari skema form karena endpoint tagihan (B.5) memeriksa kode dari URL dengan aturan yang sama.
+// Huruf kecil diterima, sebab admin sering menyalin kode dari chat WhatsApp.
+export const skemaKodePesanan = z
+  .string({ error: 'Kode pesanan wajib diisi.' })
+  .trim()
+  .toUpperCase()
+  .min(1, { error: 'Kode pesanan wajib diisi.', abort: true })
+  .regex(/^YF-\d{6}-\d{3}$/, { error: 'Format kode pesanan harus YF-yymmdd-nnn.' });
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Batas kolom NUMERIC(12,2). Tanpa batas ini, angka terlalu besar baru ditolak PostgreSQL dengan pesan umum.
+const NOMINAL_PEMBAYARAN_MAKSIMUM = 9_999_999_999;
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Form "Catat laporan bayar". Skema ini hanya memeriksa bentuk isian; kecocokan jenis dan nominal dengan
+// tagihan diperiksa di Server Action, karena butuh data pesanan dari basis data.
+export const skemaPembayaran = z.object({
+  kodePesanan: skemaKodePesanan,
+  jenis: z.enum(NILAI_JENIS_PEMBAYARAN, { error: 'Pilih jenis pembayaran.' }),
+  // Regex dulu agar "78.000", "-5000", dan "1e5" ditolak, bukan diam-diam menjadi angka lain oleh Number().
+  nominal: z
+    .string({ error: 'Nominal wajib diisi.' })
+    .trim()
+    .min(1, { error: 'Nominal wajib diisi.', abort: true })
+    .regex(/^\d+$/, {
+      error: 'Nominal hanya angka bulat tanpa titik atau koma, misalnya 78000.',
+      abort: true,
+    })
+    .transform((teks) => Number(teks))
+    .pipe(
+      z
+        .number()
+        .min(1, { error: 'Nominal harus lebih dari Rp0.' })
+        .max(NOMINAL_PEMBAYARAN_MAKSIMUM, { error: 'Nominal terlalu besar.' }),
+    ),
+});
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Form verifikasi. Catatan wajib saat menolak karena menjadi penjelasan untuk pelanggan; saat menerima opsional.
+export const skemaVerifikasi = z
+  .object({
+    keputusan: z.enum(['terima', 'tolak'], { error: 'Pilih terima atau tolak.' }),
+    catatan: z.string().trim().max(255, { error: 'Catatan paling banyak 255 karakter.' }),
+  })
+  .refine((data) => data.keputusan !== 'tolak' || data.catatan.length >= 5, {
+    path: ['catatan'], // tanpa path, pesannya tidak muncul di bawah isian catatan
+    error: 'Tulis alasan penolakan (minimal 5 karakter), misalnya nominal tidak sesuai mutasi.',
+  });

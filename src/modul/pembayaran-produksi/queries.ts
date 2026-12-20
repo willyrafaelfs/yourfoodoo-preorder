@@ -1,7 +1,8 @@
 import 'server-only';
-import { and, asc, desc, eq } from 'drizzle-orm';
-import { db } from '@/lib/db';
-import { bahanBaku, pengguna, riwayatStok } from '@/lib/db/skema';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { db, type Transaksi } from '@/lib/db';
+import { bahanBaku, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
+import type { JenisPembayaran } from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
@@ -117,4 +118,130 @@ export async function ambilPenyesuaianById(idRiwayat: number) {
   // [AI] prompt: "Batasi ubah dan hapus hanya untuk penyesuaian terakhir tiap bahan, baik di daftar riwayat maupun di server."
   const idTerakhir = await ambilIdRiwayatTerakhirPerBahan();
   return { ...baris, bisaDiubah: idTerakhir.has(baris.idRiwayat) };
+}
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+export type Tagihan = { jenis: JenisPembayaran; nominal: number };
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Tepat satu yang terisi: ada tagihan, atau ada alasan mengapa tidak ada tagihan.
+type HasilTagihan = { tagihan: Tagihan; alasan: null } | { tagihan: null; alasan: string };
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Aturan tagihan berikutnya (AB-03, AB-04, AB-11). Semua angka sudah rupiah bulat.
+function tentukanTagihan(data: {
+  statusPesanan: string;
+  statusPembayaran: string;
+  skemaBayar: string;
+  metodeTerima: string;
+  subtotal: number;
+  ongkir: number | null;
+  total: number;
+  sudahDibayar: number;
+  adaLaporanMenunggu: boolean;
+  sudahLewatBatasBayar: boolean;
+}): HasilTagihan {
+  const tanpaTagihan = (alasan: string): HasilTagihan => ({ tagihan: null, alasan });
+
+  if (data.statusPesanan === 'dibatalkan') return tanpaTagihan('Pesanan sudah dibatalkan.');
+  if (data.statusPesanan === 'selesai') return tanpaTagihan('Pesanan sudah selesai.');
+  if (data.statusPembayaran === 'lunas') return tanpaTagihan('Pesanan sudah lunas.');
+  // Diperiksa sebelum batas bayar: yang sudah melapor tinggal menunggu admin, bukan kedaluwarsa.
+  if (data.adaLaporanMenunggu) {
+    return tanpaTagihan('Masih ada laporan bayar yang menunggu verifikasi.');
+  }
+
+  let tagihan: Tagihan;
+  if (data.statusPesanan === 'menunggu_pembayaran') {
+    if (data.sudahLewatBatasBayar) {
+      return tanpaTagihan('Pesanan kedaluwarsa, slot sudah dilepas.');
+    }
+    // DP dihitung dari harga kue saja, karena ongkir baru diisi admin belakangan.
+    tagihan =
+      data.skemaBayar === 'dp'
+        ? { jenis: 'dp', nominal: Math.round(data.subtotal / 2) }
+        : { jenis: 'lunas', nominal: data.total };
+  } else if (
+    ['terkonfirmasi', 'diproduksi', 'siap'].includes(data.statusPesanan) &&
+    data.statusPembayaran === 'dp'
+  ) {
+    if (data.metodeTerima === 'kirim' && data.ongkir === null) {
+      return tanpaTagihan('Ongkir belum diisi, tagihan pelunasan belum bisa dibuat.');
+    }
+    tagihan = { jenis: 'pelunasan', nominal: data.total - data.sudahDibayar };
+  } else {
+    return tanpaTagihan('Pesanan ini belum memiliki tagihan.');
+  }
+
+  // ck_bayar_nominal menolak nominal 0, jadi lebih baik dijelaskan di sini.
+  if (tagihan.nominal <= 0) return tanpaTagihan('Tidak ada sisa yang harus dibayar.');
+  return { tagihan, alasan: null };
+}
+
+// [AI] prompt: "Periksa skema Drizzle tabel pembayaran terhadap db/sql/04_pembayaran_produksi.sql, buat skema validasi server untuk form catat pembayaran dan verifikasi, serta fungsi ambilTagihanPesanan yang menghitung jenis dan nominal tagihan berikutnya sesuai aturan DP, lunas, dan pelunasan."
+//   Tugas 8 · Adelio
+// Satu sumber aturan untuk Server Action dan endpoint JSON. Hasil null berarti pesanan tidak ditemukan.
+// `koneksi` diisi `tx` bila tagihan harus dihitung ulang di dalam transaksi.
+export async function ambilTagihanPesanan(kodePesanan: string, koneksi: typeof db | Transaksi = db) {
+  // Setara SQL:
+  //   SELECT ps.*, u.nama, k.tanggal, ps.batas_bayar < now()
+  //   FROM pesanan ps
+  //   JOIN pengguna u ON ps.id_pelanggan = u.id_pengguna
+  //   JOIN kuota_harian k ON ps.id_kuota = k.id_kuota
+  //   WHERE ps.kode_pesanan = $1;
+  // Batas bayar dibandingkan dengan jam basis data agar tidak bergantung pada jam server aplikasi.
+  const [baris] = await koneksi
+    .select({
+      idPesanan: pesanan.idPesanan,
+      kodePesanan: pesanan.kodePesanan,
+      namaPelanggan: pengguna.nama,
+      tanggal: kuotaHarian.tanggal,
+      metodeTerima: pesanan.metodeTerima,
+      skemaBayar: pesanan.skemaBayar,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+      subtotal: pesanan.subtotal,
+      ongkir: pesanan.ongkir,
+      total: pesanan.total,
+      sudahLewatBatasBayar: sql<boolean>`${pesanan.batasBayar} < now()`,
+    })
+    .from(pesanan)
+    .innerJoin(pengguna, eq(pesanan.idPelanggan, pengguna.idPengguna))
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .where(eq(pesanan.kodePesanan, kodePesanan))
+    .limit(1);
+
+  if (!baris) return null;
+
+  // Hanya 'diterima' yang dihitung sebagai uang masuk; 'ditolak' dan 'dikembalikan' tidak.
+  // Setara SQL: SELECT nominal, status_verifikasi FROM pembayaran WHERE id_pesanan = $1;
+  const daftarBayar = await koneksi
+    .select({ nominal: pembayaran.nominal, statusVerifikasi: pembayaran.statusVerifikasi })
+    .from(pembayaran)
+    .where(eq(pembayaran.idPesanan, baris.idPesanan));
+  const sudahDibayar = daftarBayar
+    .filter((bayar) => bayar.statusVerifikasi === 'diterima')
+    .reduce((jumlah, bayar) => jumlah + Math.round(Number(bayar.nominal)), 0);
+
+  // NUMERIC dibaca sebagai string ("156000.00"), jadi diubah ke rupiah bulat sebelum dihitung.
+  const { sudahLewatBatasBayar, ...dataPesanan } = baris;
+  const rincian = {
+    ...dataPesanan,
+    subtotal: Math.round(Number(baris.subtotal)),
+    ongkir: baris.ongkir === null ? null : Math.round(Number(baris.ongkir)),
+    total: Math.round(Number(baris.total)),
+    sudahDibayar,
+  };
+
+  return {
+    ...rincian,
+    ...tentukanTagihan({
+      ...rincian,
+      sudahLewatBatasBayar,
+      adaLaporanMenunggu: daftarBayar.some((bayar) => bayar.statusVerifikasi === 'menunggu'),
+    }),
+  };
 }
