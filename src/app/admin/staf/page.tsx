@@ -17,7 +17,7 @@ export const metadata = { title: 'Akun staf' };
 //   Tugas 8 · Willy
 // W-19: hanya admin yang boleh melihat dan mengelola akun staf.
 export default async function HalamanAkunStaf({ searchParams }: PageProps<'/admin/staf'>) {
-  await wajibPeran('admin');
+  const admin = await wajibPeran('admin');
 
   const { pesan } = await searchParams; // Next.js 16: searchParams adalah Promise
   const daftar = await ambilDaftarStaf();
@@ -37,7 +37,7 @@ export default async function HalamanAkunStaf({ searchParams }: PageProps<'/admi
         }
       />
       <PesanHalaman pesan={pesan} />
-      <TabelStaf daftar={daftar} />
+      <TabelStaf daftar={daftar} idPenggunaMasuk={admin.idPengguna} />
     </>
   );
 }

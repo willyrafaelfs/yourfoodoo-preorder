@@ -196,3 +196,91 @@ export async function ubahStaf(
   revalidatePath('/admin/staf');
   redirect('/admin/staf?pesan=diubah');
 }
+
+// [AI] prompt: "Tambahkan aksi hapus dan aktifkan/nonaktifkan akun staf yang menolak menghapus atau menonaktifkan akun sendiri dan admin aktif terakhir, serta mengeluarkan akun yang dinonaktifkan dengan menghapus sesinya."
+//   Tugas 8 · Willy
+// Dipanggil tombol Nonaktifkan/Aktifkan di tabel. Status tujuan dikirim jelas (true/false), bukan "dibalik", agar
+// dua admin yang menekan tombol bersamaan tidak saling membatalkan.
+export async function ubahStatusStaf(idPengguna: number, statusAktifBaru: boolean): Promise<HasilAksi> {
+  const admin = await wajibPeran('admin');
+
+  // Nilai yang diikat dengan bind tetap dikirim lewat browser, jadi diperiksa ulang di sini.
+  const id = ubahKeId(idPengguna);
+  if (id === null || typeof statusAktifBaru !== 'boolean') {
+    return { berhasil: false, pesan: PESAN_STAF_TIDAK_ADA };
+  }
+  if (id === admin.idPengguna && !statusAktifBaru) {
+    return { berhasil: false, pesan: 'Anda tidak bisa menonaktifkan akun Anda sendiri.' };
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      if ((await cekAdminAktifTerakhir(tx, id)) && !statusAktifBaru) {
+        throw new GalatAplikasi('ADMIN_TERAKHIR', 'Admin aktif terakhir tidak bisa dinonaktifkan.');
+      }
+
+      // Setara SQL: UPDATE pengguna SET status_aktif = $1
+      //             WHERE id_pengguna = $2 AND peran IN ('admin', 'staf_dapur') RETURNING id_pengguna;
+      const diubah = await tx
+        .update(pengguna)
+        .set({ statusAktif: statusAktifBaru })
+        .where(and(eq(pengguna.idPengguna, id), inArray(pengguna.peran, [...NILAI_PERAN_STAF])))
+        .returning({ idPengguna: pengguna.idPengguna });
+      if (diubah.length === 0) throw new GalatAplikasi('STAF_TIDAK_DITEMUKAN', PESAN_STAF_TIDAK_ADA);
+
+      // Keuntungan session di server: hapus barisnya, dan akun itu keluar dari semua perangkat saat itu juga.
+      // Setara SQL: DELETE FROM sesi WHERE id_pengguna = $1;
+      if (!statusAktifBaru) await tx.delete(sesi).where(eq(sesi.idPengguna, id));
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+
+  revalidatePath('/admin/staf');
+  return {
+    berhasil: true,
+    pesan: statusAktifBaru ? 'Akun diaktifkan.' : 'Akun dinonaktifkan dan dikeluarkan dari semua perangkat.',
+  };
+}
+
+// [AI] prompt: "Tambahkan aksi hapus dan aktifkan/nonaktifkan akun staf yang menolak menghapus atau menonaktifkan akun sendiri dan admin aktif terakhir, serta mengeluarkan akun yang dinonaktifkan dengan menghapus sesinya."
+//   Tugas 8 · Willy
+// Dipanggil TombolHapus sesudah konfirmasi. Sesi akun ikut terhapus lewat ON DELETE CASCADE (fk_sesi_pengguna).
+export async function hapusStaf(idPengguna: number): Promise<HasilAksi> {
+  const admin = await wajibPeran('admin');
+
+  const id = ubahKeId(idPengguna);
+  if (id === null) return { berhasil: false, pesan: PESAN_STAF_TIDAK_ADA };
+  if (id === admin.idPengguna) {
+    return { berhasil: false, pesan: 'Anda tidak bisa menghapus akun Anda sendiri.' };
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      if (await cekAdminAktifTerakhir(tx, id)) {
+        throw new GalatAplikasi('ADMIN_TERAKHIR', 'Admin aktif terakhir tidak bisa dihapus.');
+      }
+
+      // Setara SQL: DELETE FROM pengguna
+      //             WHERE id_pengguna = $1 AND peran IN ('admin', 'staf_dapur') RETURNING id_pengguna;
+      const dihapus = await tx
+        .delete(pengguna)
+        .where(and(eq(pengguna.idPengguna, id), inArray(pengguna.peran, [...NILAI_PERAN_STAF])))
+        .returning({ idPengguna: pengguna.idPengguna });
+      if (dihapus.length === 0) throw new GalatAplikasi('STAF_TIDAK_DITEMUKAN', PESAN_STAF_TIDAK_ADA);
+    });
+  } catch (e) {
+    // FK dari pengeluaran, pembelian, pembayaran, atau riwayat stok menolak penghapusan, agar catatan lama
+    // tetap punya nama pencatat.
+    if (ambilGalatPg(e)?.kode === '23503') {
+      return {
+        berhasil: false,
+        pesan: 'Akun ini sudah dipakai sebagai pencatat sehingga tidak bisa dihapus. Gunakan tombol Nonaktifkan.',
+      };
+    }
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+
+  revalidatePath('/admin/staf');
+  return { berhasil: true, pesan: 'Akun berhasil dihapus.' };
+}
