@@ -100,7 +100,7 @@ Prasyarat: **Node.js 24 LTS** (lihat `.nvmrc`), **PostgreSQL 18** di laptop (ata
    | Skrip | Isi | Pemilik |
    | --- | --- | --- |
    | `06_sesi.sql` | tabel `sesi` untuk login | Willy |
-   | `07_foto_kue.sql` | kolom foto di tabel `kue` (menyusul bersama PR unggah foto) | Jiyad |
+   | `07_foto_kue.sql` | kolom foto di tabel `kue` | Jiyad |
 
    `05_uji_integritas.sql` opsional, untuk menguji constraint.
 
