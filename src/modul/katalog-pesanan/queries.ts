@@ -1,6 +1,6 @@
-import { and, asc, between, count, eq, gt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, count, desc, eq, gt, ne, or, sql } from 'drizzle-orm';
 import { db, type Transaksi } from '@/lib/db';
-import { bahanBaku, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
+import { bahanBaku, detailPesanan, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
 import { bulanIniWIB, rentangBulan } from '@/lib/util/waktu-wib';
 import { JUMLAH_HARI_PILIHAN, KAPASITAS_BAWAAN, tambahHari, tanggalPalingCepat } from './validasi';
 
@@ -240,4 +240,29 @@ export async function ambilPilihanTanggal() {
       sisa: Math.max(0, kapasitas - terisi),
     };
   });
+}
+
+// [AI] prompt: "Buat halaman /pesanan yang menampilkan pesanan milik pelanggan yang sedang masuk saja, dengan kode, tanggal, isi, total, status pesanan, status pembayaran, dan sisa waktu bayar untuk pesanan yang belum dibayar."
+//   Tugas 9 · Jiyad
+// Daftar pesanan satu pelanggan. Filter id_pelanggan WAJIB ada di query ini, bukan di halaman, supaya tidak ada
+// jalur yang bisa menampilkan pesanan orang lain. Isi pesanan digabung jadi satu teks per pesanan oleh PostgreSQL.
+export async function ambilPesananSaya(idPelanggan: number) {
+  return db
+    .select({
+      kodePesanan: pesanan.kodePesanan,
+      tanggal: kuotaHarian.tanggal,
+      metodeTerima: pesanan.metodeTerima,
+      total: pesanan.total,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+      batasBayar: pesanan.batasBayar,
+      isi: sql<string>`string_agg(${kue.namaKue} || ' ×' || ${detailPesanan.qty}, ', ' order by ${kue.namaKue})`,
+    })
+    .from(pesanan)
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .innerJoin(detailPesanan, eq(detailPesanan.idPesanan, pesanan.idPesanan))
+    .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
+    .where(eq(pesanan.idPelanggan, idPelanggan))
+    .groupBy(pesanan.idPesanan, kuotaHarian.tanggal)
+    .orderBy(desc(pesanan.waktuPesan), desc(pesanan.idPesanan));
 }
