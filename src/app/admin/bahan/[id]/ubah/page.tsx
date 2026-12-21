@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { ubahBahan } from '@/modul/inventori-pembelian/actions';
-import { FormBahanEditor } from '@/modul/inventori-pembelian/komponen/form-bahan-editor';
+import { FormBahan } from '@/modul/inventori-pembelian/komponen/form-bahan';
 import {
   ambilBahanById,
   ambilSupplierAktifUntukPilihan,
@@ -36,7 +36,7 @@ export default async function HalamanUbahBahan({
   return (
     <>
       <JudulHalaman judul={`Ubah ${data.namaBahan}`} />
-      <FormBahanEditor
+      <FormBahan
         aksi={ubahBahan.bind(null, idBahan)}
         daftarSupplierAktif={daftarSupplierAktif}
         data={data}

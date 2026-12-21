@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Pilihan } from '@/components/umum/pilihan';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { PesanHalaman } from '@/components/umum/pesan-halaman';
-import { TabelPembelianAktif } from '@/modul/inventori-pembelian/komponen/tabel-pembelian-aktif';
+import { TabelPembelian } from '@/modul/inventori-pembelian/komponen/tabel-pembelian';
 import {
   ambilDaftarPembelian,
   tentukanFilterPembelian,
@@ -83,7 +83,7 @@ export default async function HalamanDaftarPembelian({
           </Button>
         )}
       </form>
-      <TabelPembelianAktif daftar={daftar} />
+      <TabelPembelian daftar={daftar} />
     </>
   );
 }
