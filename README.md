@@ -48,8 +48,8 @@ kode yang sudah tergabung.
 
 | Putaran | Isi | Integrator | PR dan catatan uji setelah merge |
 | --- | --- | --- | --- |
-| P1 | Basis data, data contoh Desember, README dari nol | Gerry Robbie AG | |
-| P2 | Login Google pelanggan, profil, penjaga halaman pelanggan, halaman error | Willy Rafael F. Silalahi | |
+| P1 | Basis data, data contoh Desember, README dari nol | Gerry Robbie AG | #31, merge 21 Des 2026 (sekaligus modul pendukung P4 Gerry: belanja eceran, saran beli, dokumen PO). Ubah/hapus PO dan form Tugas 8 yang ikut tertimpa dipulihkan lewat #33, merge 21 Des 2026. Uji di `dev`: `tsc`, `lint`, dan `build` lulus; halaman bahan, supplier, dan pembelian tampil; ubah PO hanya untuk PO berstatus dipesan. |
+| P2 | Login Google pelanggan, profil, penjaga halaman pelanggan, halaman error | Willy Rafael F. Silalahi | #32, merge 21 Des 2026. Uji di `dev`: login admin, staf, dan pelanggan Google berhasil. Login Google baru berhasil setelah `http://localhost:3000/api/auth/google/callback` didaftarkan sebagai *Authorized redirect URI* (sebelumnya `redirect_uri_mismatch`). |
 | P3 | Katalog, keranjang, checkout, pesanan saya | Muhammad Jiyad Al Islamy Putra Liony | |
 | P4 | Detail pesanan dan tombol WA, pesanan admin, jadwal produksi dan potong stok, belanja eceran dan saran beli | Adelio Raihan Aryasatya | |
 | P5 | Dashboard, laporan penjualan dan laba bersih, ekspor CSV, merge ke `main`, tag `v0.9` | Willy Rafael F. Silalahi | |
