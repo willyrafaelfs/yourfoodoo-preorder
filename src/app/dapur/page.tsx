@@ -1,18 +1,28 @@
 import { wajibPeran } from '@/lib/auth';
+import { DaftarPesananProduksi } from '@/modul/pembayaran-produksi/komponen/daftar-pesanan-produksi';
+import { NavigasiTanggalProduksi } from '@/modul/pembayaran-produksi/komponen/navigasi-tanggal-produksi';
+import { RekapProduksi } from '@/modul/pembayaran-produksi/komponen/rekap-produksi';
+import { ambilJadwalProduksi, tentukanTanggalJadwal } from '@/modul/pembayaran-produksi/queries';
 
-// [AI] prompt: "Siapkan shadcn/ui, tema warna dan font yang dipakai semua modul, komponen umum untuk halaman daftar dan form, serta layout area toko, admin, dan dapur dengan menu navigasi ke seluruh halaman W-01 sampai W-22."
 export const metadata = { title: 'Jadwal produksi' };
 
-// [AI] prompt: "Siapkan shadcn/ui, tema warna dan font yang dipakai semua modul, komponen umum untuk halaman daftar dan form, serta layout area toko, admin, dan dapur dengan menu navigasi ke seluruh halaman W-01 sampai W-22."
-// Placeholder W-20. Diganti oleh pemilik modul Pembayaran & Produksi.
-export default async function HalamanJadwalProduksi() {
+// [AI] prompt: "Ganti placeholder /dapur dengan jadwal produksi per tanggal ambil atau kirim yang menampilkan rekap jumlah per rasa serta daftar pesanan terkonfirmasi, diproduksi, dan siap beserta isinya, mobile-first sesuai wireframe W-20."
+//   Tugas 9 · Adelio
+// W-20. Dilihat admin dan staf dapur; aksi produksi (langkah berikutnya) hanya untuk staf dapur.
+export default async function HalamanJadwalProduksi({ searchParams }: PageProps<'/dapur'>) {
   // [AI] prompt: "Iya, kerjakan keduanya di branch feature/willy-akun-laporan" (pasang wajibPeran di /dapur dan hapus ambilPenggunaSementara)
   //   Tugas 8 · Willy
-  await wajibPeran('admin', 'staf_dapur');
+  const pengguna = await wajibPeran('admin', 'staf_dapur');
+
+  const { tanggal: tanggalDariUrl } = await searchParams;
+  const tanggal = tentukanTanggalJadwal(tanggalDariUrl);
+  const jadwal = await ambilJadwalProduksi(tanggal);
 
   return (
-    <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
-      Jadwal produksi (W-20) menyusul.
+    <div className="grid gap-4">
+      <NavigasiTanggalProduksi tanggal={tanggal} />
+      <RekapProduksi jumlahPesanan={jadwal.pesanan.length} rekap={jadwal.rekap} />
+      <DaftarPesananProduksi daftar={jadwal.pesanan} bolehAksi={pengguna.peran === 'staf_dapur'} />
     </div>
   );
 }

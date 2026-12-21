@@ -241,3 +241,52 @@ export function ubahKeIdPembayaran(nilai: string | number): number | null {
   const id = ubahKeIdRiwayat(nilai); // aturan angkanya sama, hanya batas atas kolomnya berbeda (INTEGER)
   return id !== null && id <= ID_MAKSIMUM ? id : null;
 }
+
+// [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
+//   Tugas 9 · Adelio
+// Nilai status_pesanan yang boleh dipakai sebagai filter di /admin/pesanan. Urutannya mengikuti alur pesanan.
+export const NILAI_STATUS_PESANAN = [
+  'menunggu_pembayaran',
+  'menunggu_verifikasi',
+  'terkonfirmasi',
+  'diproduksi',
+  'siap',
+  'selesai',
+  'dibatalkan',
+] as const;
+
+// [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
+//   Tugas 9 · Adelio
+export type FilterStatusPesanan = (typeof NILAI_STATUS_PESANAN)[number] | 'semua';
+
+// [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
+//   Tugas 9 · Adelio
+// Tanggal dari URL harus tanggal kalender yang nyata; tahun diawali 0 ditolak karena PostgreSQL menolaknya.
+export function tanggalFilterValid(tanggal: string): boolean {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(tanggal)) return false;
+  const waktu = new Date(`${tanggal}T00:00:00.000Z`);
+  return !Number.isNaN(waktu.getTime()) && waktu.toISOString().slice(0, 10) === tanggal;
+}
+
+// [AI] prompt: "Tambahkan aksi admin di detail pesanan untuk mengisi ongkir lewat isiOngkirPesanan, menyelesaikan pesanan yang sudah lunas, dan membatalkan pesanan sebelum diproduksi dengan alasan wajib serta menandai pembayaran yang sudah diterima sebagai dikembalikan dalam satu transaksi."
+//   Tugas 9 · Adelio
+// Ongkir: rupiah bulat 0–500.000 (AB-11). Regex dulu agar "15.000", "-5", dan "1e4" ditolak, bukan diubah diam-diam.
+export const skemaOngkir = z.object({
+  ongkir: z
+    .string({ error: 'Ongkir wajib diisi.' })
+    .trim()
+    .min(1, { error: 'Ongkir wajib diisi.', abort: true })
+    .regex(/^\d+$/, { error: 'Ongkir hanya angka bulat tanpa titik atau koma, misalnya 15000.', abort: true })
+    .refine((teks) => Number(teks) <= 500000, { error: 'Ongkir paling besar Rp500.000.' }),
+});
+
+// [AI] prompt: "Tambahkan aksi admin di detail pesanan untuk mengisi ongkir lewat isiOngkirPesanan, menyelesaikan pesanan yang sudah lunas, dan membatalkan pesanan sebelum diproduksi dengan alasan wajib serta menandai pembayaran yang sudah diterima sebagai dikembalikan dalam satu transaksi."
+//   Tugas 9 · Adelio
+// Alasan batal tampil di halaman pelanggan, jadi wajib jelas: 5–255 karakter (ck_pesanan_batal dan kolom VARCHAR(255)).
+export const skemaBatalAdmin = z.object({
+  alasan: z
+    .string({ error: 'Alasan pembatalan wajib diisi.' })
+    .trim()
+    .min(5, { error: 'Tulis alasan pembatalan minimal 5 karakter.' })
+    .max(255, { error: 'Alasan pembatalan paling banyak 255 karakter.' }),
+});
