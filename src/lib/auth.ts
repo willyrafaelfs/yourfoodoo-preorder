@@ -1,6 +1,7 @@
 // [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
 //   Tugas 8 · Willy
-// Login email + password dengan session di server (tabel `sesi`), dipakai semua modul.
+// Session di server (tabel `sesi`) untuk semua peran: admin/staf masuk dengan email + password,
+// pelanggan dengan Google (src/app/api/auth/google). Keduanya berakhir di buatSesi() yang sama.
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
@@ -43,9 +44,20 @@ export function ambilBerandaPeran(peran: Peran): string {
   return '/';
 }
 
+// [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
+//   Tugas 9 · Willy
+// Tujuan setelah login (?lanjut=...) datang dari URL, jadi bisa diisi orang lain. Hanya path di situs ini
+// yang diterima. "//contoh.com" dan "/\contoh.com" ditolak karena browser membacanya sebagai alamat situs lain
+// (open redirect: korban mengira membuka Yourfoodoo, lalu dibawa ke situs palsu).
+export function ambilLanjutAman(lanjut: string | null | undefined): string {
+  if (!lanjut || !lanjut.startsWith('/') || lanjut.startsWith('//') || lanjut.startsWith('/\\')) return '/';
+  return lanjut;
+}
+
 // [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
 //   Tugas 8 · Willy
-// Dipanggil setelah password terbukti benar. Hanya boleh dari Server Action, karena menulis cookie.
+// Dipanggil setelah login berhasil (password benar, atau Google sudah memastikan pemilik akun).
+// Hanya boleh dari Server Action atau Route Handler, karena menulis cookie.
 export async function buatSesi(idPengguna: number): Promise<void> {
   const token = randomBytes(32).toString('base64url');
 
