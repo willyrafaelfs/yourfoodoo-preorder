@@ -21,7 +21,7 @@ Pola satu fitur CRUD (daftar, tambah, ubah, hapus) ada di `docs/POLA-CRUD.md`.
 | Drizzle ORM + drizzle-kit | 0.45 / 0.31, driver `pg` | |
 | PostgreSQL | 18 (lokal `yourfoodoo_dev`, Neon untuk produksi) | |
 
-Login email + password memakai session di server (tabel `sesi`), bukan Auth.js; lihat bagian 8. Login Google pelanggan dikerjakan di Tugas 9.
+Login email + password memakai session di server (tabel `sesi`), bukan Auth.js; lihat bagian 8. Login Google pelanggan (Tugas 9) juga memakai tabel `sesi`, tanpa Auth.js.
 
 **Next.js 16** (bisa berbeda dari data latihmu):
 - `params` dan `searchParams` pada page/layout adalah **Promise** → `const { id } = await params;`
@@ -130,6 +130,13 @@ Sesi disimpan di tabel `sesi`; cookie `yf_sesi` hanya berisi token acak. Semua f
 | **Setiap** Server Action | `await wajibPeran('admin')` | sama |
 | Route Handler (`route.ts`) | `await wajibPeranApi('admin')` | Response JSON 401 atau 403 |
 | Layout (hanya menampilkan nama) | `await ambilPenggunaMasuk()` | `null` |
+| Halaman/aksi pelanggan tanpa syarat profil (`/pesanan`) | `await wajibPeran('pelanggan')` | redirect ke `/masuk` atau `/tidak-berhak` |
+| Halaman/aksi pelanggan yang butuh no_hp dan alamat (`/checkout`, kirim bukti) | `await wajibPelangganLengkap('/checkout')` | sama, atau ke `/profil?lanjut=...` bila profil belum lengkap |
+
+<!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
+     Tugas 9 · Willy -->
+Pelanggan masuk dengan Google (`src/app/api/auth/google/**`, tanpa Auth.js) dan memakai tabel `sesi` yang sama.
+Galat di Route Handler dicatat dengan `catatGalat(konteks, e)` dari `src/lib/log.ts`, bukan `console.error`.
 
 - Panggil di baris **paling atas**, sebelum membaca data dan **di luar `try/catch`** (`redirect()` melempar error khusus).
 - `src/proxy.ts` dan layout **bukan** pengaman: proxy hanya melihat ada tidaknya cookie, dan layout tidak dijalankan ulang saat berpindah halaman.
