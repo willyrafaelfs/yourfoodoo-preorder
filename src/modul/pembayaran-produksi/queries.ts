@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, gt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, ne, or, sql, sum, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Transaksi } from '@/lib/db';
 import { bahanBaku, detailPesanan, kue, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
@@ -533,4 +533,70 @@ export async function ambilDetailPesananAdmin(kodePesanan: string) {
   const tagihan = await ambilTagihanPesanan(kodePesanan);
 
   return { ...dasar, isi, riwayatBayar, tagihan };
+}
+
+// [AI] prompt: "Ganti placeholder /dapur dengan jadwal produksi per tanggal ambil atau kirim yang menampilkan rekap jumlah per rasa serta daftar pesanan terkonfirmasi, diproduksi, dan siap beserta isinya, mobile-first sesuai wireframe W-20."
+//   Tugas 9 · Adelio
+// Tanggal jadwal dari ?tanggal=. Kosong atau tidak valid berarti hari ini (WIB), supaya dapur tidak pernah melihat halaman galat.
+export function tentukanTanggalJadwal(tanggalDariUrl?: string | string[]): string {
+  const teks = Array.isArray(tanggalDariUrl) ? tanggalDariUrl[0] : tanggalDariUrl;
+  return teks && tanggalFilterValid(teks) ? teks : hariIniWIB();
+}
+
+// [AI] prompt: "Ganti placeholder /dapur dengan jadwal produksi per tanggal ambil atau kirim yang menampilkan rekap jumlah per rasa serta daftar pesanan terkonfirmasi, diproduksi, dan siap beserta isinya, mobile-first sesuai wireframe W-20."
+//   Tugas 9 · Adelio
+// Status yang masuk jadwal dapur: sudah dibayar dan belum diserahkan. Urutannya juga urutan tampil: yang perlu
+// dimulai produksinya ada di atas. Pesanan belum dibayar, selesai, dan dibatalkan tidak muncul.
+const URUTAN_STATUS_JADWAL = ['terkonfirmasi', 'diproduksi', 'siap'] as const;
+
+// [AI] prompt: "Ganti placeholder /dapur dengan jadwal produksi per tanggal ambil atau kirim yang menampilkan rekap jumlah per rasa serta daftar pesanan terkonfirmasi, diproduksi, dan siap beserta isinya, mobile-first sesuai wireframe W-20."
+//   Tugas 9 · Adelio
+// Jadwal produksi satu tanggal ambil/kirim: daftar pesanan beserta isinya, dan rekap jumlah per rasa.
+export async function ambilJadwalProduksi(tanggal: string) {
+  // Satu syarat dipakai daftar dan rekap, supaya jumlah di rekap selalu sama dengan jumlah di daftar.
+  const syarat = and(eq(kuotaHarian.tanggal, tanggal), inArray(pesanan.statusPesanan, [...URUTAN_STATUS_JADWAL]));
+
+  const daftarPesanan = await db
+    .select({
+      idPesanan: pesanan.idPesanan,
+      kodePesanan: pesanan.kodePesanan,
+      metodeTerima: pesanan.metodeTerima,
+      statusPesanan: pesanan.statusPesanan,
+      catatan: pesanan.catatan,
+    })
+    .from(pesanan)
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .where(syarat)
+    .orderBy(asc(pesanan.waktuPesan), asc(pesanan.idPesanan));
+
+  // Setara SQL: SELECT k.nama_kue, SUM(d.qty) FROM detail_pesanan d JOIN pesanan p ... JOIN kuota_harian q ...
+  //             JOIN kue k ... WHERE q.tanggal = $1 AND p.status_pesanan IN (...) GROUP BY k.id_kue, k.nama_kue;
+  const rekap = await db
+    .select({ idKue: kue.idKue, namaKue: kue.namaKue, jumlah: sum(detailPesanan.qty) })
+    .from(detailPesanan)
+    .innerJoin(pesanan, eq(detailPesanan.idPesanan, pesanan.idPesanan))
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
+    .where(syarat)
+    .groupBy(kue.idKue, kue.namaKue)
+    .orderBy(asc(kue.namaKue));
+
+  const isi =
+    daftarPesanan.length === 0
+      ? []
+      : await db
+          .select({ idPesanan: detailPesanan.idPesanan, namaKue: kue.namaKue, qty: detailPesanan.qty })
+          .from(detailPesanan)
+          .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
+          .where(inArray(detailPesanan.idPesanan, daftarPesanan.map((p) => p.idPesanan)))
+          .orderBy(asc(kue.namaKue));
+
+  const urutan = (status: string) => URUTAN_STATUS_JADWAL.findIndex((nilai) => nilai === status);
+  return {
+    pesanan: daftarPesanan
+      .map((p) => ({ ...p, isi: isi.filter((item) => item.idPesanan === p.idPesanan) }))
+      .sort((a, b) => urutan(a.statusPesanan) - urutan(b.statusPesanan)), // sort stabil: urutan waktu pesan tetap di dalam status
+    // SUM() dari kolom SMALLINT dibaca pg sebagai string, jadi diubah ke angka.
+    rekap: rekap.map((baris) => ({ ...baris, jumlah: Number(baris.jumlah) })),
+  };
 }
