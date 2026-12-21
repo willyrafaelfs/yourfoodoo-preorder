@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition, type FormEvent } from 'react';
+import Link from 'next/link';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { unstable_rethrow } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -52,25 +53,39 @@ function bacaAngkaForm(nilai: string): number {
 
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
 //   Tugas 8 · Gerry
+// [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+//   Tugas 9 · Gerry
+// jenis="eceran" dipakai tab Catat eceran: tanpa cara terima, dengan ongkos, dan stok langsung bertambah.
 export function FormPembelian({
   daftarSupplier,
   daftarBahan,
   tanggalDefault,
   dataAwal,
   aksiSimpan,
+  jenis = 'po',
+  isianAwal,
 }: {
   daftarSupplier: SupplierPilihan[];
   daftarBahan: BahanPilihan[];
   tanggalDefault: string;
   dataAwal?: DataPoForm;
   aksiSimpan: (input: unknown) => Promise<HasilAksi>;
+  jenis?: 'po' | 'eceran';
+  // [AI] prompt: "Hitung kebutuhan bahan dari pesanan terkonfirmasi yang belum diproduksi, lalu tampilkan stok tersedia, peringatan stok minimum, dan saran beli yang dibulatkan ke atas ke kelipatan beli di halaman bahan baku sesuai AB-08 dan AB-09."
+  //   Tugas 9 · Gerry
+  // Isian awal dari saran beli (halaman bahan baku). Berbeda dengan dataAwal, form tetap form baru.
+  isianAwal?: { idSupplier: number | null; items: { idBahan: number; qty: string }[] };
 }) {
+  const eceran = jenis === 'eceran';
   const [idSupplier, setIdSupplier] = useState(
-    String(dataAwal?.idSupplier ?? daftarSupplier[0]?.idSupplier ?? ''),
+    String(dataAwal?.idSupplier ?? isianAwal?.idSupplier ?? daftarSupplier[0]?.idSupplier ?? ''),
   );
   const [tanggal, setTanggal] = useState(dataAwal?.tanggal ?? tanggalDefault);
   const [caraTerima, setCaraTerima] = useState(dataAwal?.caraTerima ?? 'kirim');
   const [catatan, setCatatan] = useState(dataAwal?.catatan ?? '');
+  // [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+  //   Tugas 9 · Gerry
+  const [ongkos, setOngkos] = useState('');
   const [items, setItems] = useState<BarisItemForm[]>(() =>
     // [AI] prompt: "Tidak usah mari kita perbaiki" (memperbaiki: jumlah PO berdesimal menjadi 1.000 kali lipat di form ubah dan penerimaan)
     //   Tugas 8 · Willy
@@ -78,6 +93,12 @@ export function FormPembelian({
       idBahan: String(item.idBahan),
       qtyDipesan: ubahKeIsianAngka(item.qtyDipesan),
       hargaSatuan: ubahKeIsianAngka(item.hargaSatuan),
+    })) ??
+    // [AI] prompt: "Hitung kebutuhan bahan dari pesanan terkonfirmasi yang belum diproduksi, lalu tampilkan stok tersedia, peringatan stok minimum, dan saran beli yang dibulatkan ke atas ke kelipatan beli di halaman bahan baku sesuai AB-08 dan AB-09."
+    //   Tugas 9 · Gerry
+    isianAwal?.items.map((item) => ({
+      ...barisAwal(daftarBahan.find((bahan) => bahan.idBahan === item.idBahan)),
+      qtyDipesan: ubahKeIsianAngka(item.qty),
     })) ?? [barisAwal(daftarBahan.find((bahan) => bahan.statusAktif))],
   );
   const [hasilAksi, setHasilAksi] = useState<HasilAksi | null>(null);
@@ -87,7 +108,7 @@ export function FormPembelian({
     (total, item) =>
       total + bacaAngkaForm(item.qtyDipesan) * bacaAngkaForm(item.hargaSatuan),
     0,
-  );
+  ) + (eceran ? bacaAngkaForm(ongkos) : 0);
 
   // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
   //   Tugas 8 · Gerry
@@ -122,13 +143,16 @@ export function FormPembelian({
           caraTerima,
           catatan,
           items,
+          ongkos,
         });
         setHasilAksi(hasil);
       } catch (error) {
         unstable_rethrow(error);
         setHasilAksi({
           berhasil: false,
-          pesan: 'Koneksi terputus. Isian tetap tersedia; periksa daftar PO sebelum mencoba lagi.',
+          pesan: eceran
+            ? 'Koneksi terputus. Isian tetap tersedia; periksa daftar pembelian dulu agar belanja tidak tercatat dua kali.'
+            : 'Koneksi terputus. Isian tetap tersedia; periksa daftar PO sebelum mencoba lagi.',
         });
       }
     });
@@ -136,12 +160,19 @@ export function FormPembelian({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center gap-2 border-b">
-        <Button type="button" size="sm">Buat PO</Button>
-        <Button type="button" size="sm" variant="outline" disabled>
-          Catat eceran menyusul
-        </Button>
-      </CardHeader>
+      {/* [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan." */}
+      {/*   Tugas 9 · Gerry */}
+      {/* Tab hanya di halaman baru; form ubah PO tidak bisa berpindah menjadi eceran. */}
+      {!dataAwal && (
+        <CardHeader className="flex flex-row items-center gap-2 border-b">
+          <Button size="sm" variant={eceran ? 'outline' : 'default'} asChild>
+            <Link href="/admin/pembelian/baru" aria-current={eceran ? undefined : 'page'}>Buat PO</Link>
+          </Button>
+          <Button size="sm" variant={eceran ? 'default' : 'outline'} asChild>
+            <Link href="/admin/pembelian/baru?jenis=eceran" aria-current={eceran ? 'page' : undefined}>Catat eceran</Link>
+          </Button>
+        </CardHeader>
+      )}
       <CardContent className="pt-6">
         {hasilAksi?.pesan && !hasilAksi.berhasil && (
           <Alert variant="destructive" className="mb-5">
@@ -151,7 +182,7 @@ export function FormPembelian({
 
         <form onSubmit={tanganiSubmit} className="grid gap-5">
           <div className="grid gap-4 sm:grid-cols-3">
-            <KolomForm label="Supplier" htmlFor="idSupplier" wajib>
+            <KolomForm label={eceran ? 'Supplier atau toko eceran' : 'Supplier'} htmlFor="idSupplier" wajib>
               <Pilihan
                 id="idSupplier"
                 value={idSupplier}
@@ -159,7 +190,7 @@ export function FormPembelian({
                 aria-invalid={Boolean(hasilAksi?.galat?.idSupplier?.length)}
                 required
               >
-                <option value="">Pilih supplier</option>
+                <option value="">{eceran ? 'Pilih supplier atau toko' : 'Pilih supplier'}</option>
                 {/* [AI] prompt: "tutup PR nya, kemudian punya gerry yang sudah benar kita approve lalu perbaikannya aku yang buat" (memperbaiki: PO dengan supplier nonaktif tidak bisa diubah) */}
                 {/*   Tugas 8 · Willy */}
                 {daftarSupplier.map((supplier) => (
@@ -170,7 +201,7 @@ export function FormPembelian({
               </Pilihan>
               <PesanGalat galat={hasilAksi?.galat?.idSupplier} />
             </KolomForm>
-            <KolomForm label="Tanggal PO" htmlFor="tanggal" wajib>
+            <KolomForm label={eceran ? 'Tanggal belanja' : 'Tanggal PO'} htmlFor="tanggal" wajib>
               <Input
                 id="tanggal"
                 type="date"
@@ -181,36 +212,60 @@ export function FormPembelian({
               />
               <PesanGalat galat={hasilAksi?.galat?.tanggal} />
             </KolomForm>
-            <KolomForm label="Cara terima" htmlFor="caraTerima" wajib>
-              <Pilihan
-                id="caraTerima"
-                value={caraTerima}
-                onChange={(e) => setCaraTerima(e.target.value)}
-                aria-invalid={Boolean(hasilAksi?.galat?.caraTerima?.length)}
-                required
-              >
-                <option value="kirim">Dikirim supplier</option>
-                <option value="ambil">Ambil sendiri</option>
-              </Pilihan>
-              <PesanGalat galat={hasilAksi?.galat?.caraTerima} />
-            </KolomForm>
+            {/* [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan." */}
+            {/*   Tugas 9 · Gerry */}
+            {/* Eceran tidak punya cara terima (kolom cara_terima dibiarkan NULL); gantinya kolom ongkos. */}
+            {eceran ? (
+              <KolomForm label="Ongkos (Rp)" htmlFor="ongkos">
+                <Input
+                  id="ongkos"
+                  inputMode="decimal"
+                  value={ongkos}
+                  onChange={(e) => setOngkos(e.target.value)}
+                  aria-invalid={Boolean(hasilAksi?.galat?.ongkos?.length)}
+                  placeholder="Kosongkan bila tidak ada"
+                />
+                <PesanGalat galat={hasilAksi?.galat?.ongkos} />
+              </KolomForm>
+            ) : (
+              <KolomForm label="Cara terima" htmlFor="caraTerima" wajib>
+                <Pilihan
+                  id="caraTerima"
+                  value={caraTerima}
+                  onChange={(e) => setCaraTerima(e.target.value)}
+                  aria-invalid={Boolean(hasilAksi?.galat?.caraTerima?.length)}
+                  required
+                >
+                  <option value="kirim">Dikirim supplier</option>
+                  <option value="ambil">Ambil sendiri</option>
+                </Pilihan>
+                <PesanGalat galat={hasilAksi?.galat?.caraTerima} />
+              </KolomForm>
+            )}
           </div>
 
-          <KolomForm label="Catatan PO" htmlFor="catatan">
+          <KolomForm label={eceran ? 'Catatan' : 'Catatan PO'} htmlFor="catatan">
             <Input
               id="catatan"
               maxLength={255}
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
               aria-invalid={Boolean(hasilAksi?.galat?.catatan?.length)}
-              placeholder="Catatan tambahan untuk supplier (opsional)"
+              placeholder={eceran ? 'Misalnya untuk menutup kekurangan pesanan YF-... (opsional)' : 'Catatan tambahan untuk supplier (opsional)'}
             />
             <PesanGalat galat={hasilAksi?.galat?.catatan} />
           </KolomForm>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold">Daftar bahan</h2>
+              <div>
+                <h2 className="text-sm font-semibold">Daftar bahan</h2>
+                {/* [AI] prompt: "Hitung kebutuhan bahan dari pesanan terkonfirmasi yang belum diproduksi, lalu tampilkan stok tersedia, peringatan stok minimum, dan saran beli yang dibulatkan ke atas ke kelipatan beli di halaman bahan baku sesuai AB-08 dan AB-09." */}
+                {/*   Tugas 9 · Gerry */}
+                {isianAwal && !dataAwal && (
+                  <p className="text-xs text-muted-foreground">Jumlah terisi dari saran beli dan bisa diubah.</p>
+                )}
+              </div>
               <Button
                 type="button"
                 variant="outline"
@@ -255,7 +310,7 @@ export function FormPembelian({
                   </div>
                   <div className="sm:col-span-2">
                     <label className="mb-1 block text-sm font-medium" htmlFor={`qty-${indeks}`}>
-                      Jumlah{info ? ` (${info.satuan})` : ''}
+                      {eceran ? 'Jumlah dibeli' : 'Jumlah'}{info ? ` (${info.satuan})` : ''}
                     </label>
                     <Input
                       id={`qty-${indeks}`}
@@ -307,11 +362,19 @@ export function FormPembelian({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <p className="text-sm text-muted-foreground">
-              Perkiraan total: <span className="font-semibold text-foreground">{formatRupiah(perkiraanTotal)}</span>
-            </p>
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">
+                {eceran ? 'Total belanja (termasuk ongkos)' : 'Perkiraan total'}:{' '}
+                <span className="font-semibold text-foreground">{formatRupiah(perkiraanTotal)}</span>
+              </p>
+              {eceran && (
+                <p className="text-xs text-muted-foreground">
+                  Belanja eceran langsung tercatat diterima dan stok bahan langsung bertambah saat disimpan.
+                </p>
+              )}
+            </div>
             <Button type="submit" disabled={sedangSimpan || daftarSupplier.length === 0 || daftarBahan.length === 0}>
-              {sedangSimpan ? 'Menyimpan...' : dataAwal ? 'Simpan perubahan' : 'Simpan PO'}
+              {sedangSimpan ? 'Menyimpan...' : dataAwal ? 'Simpan perubahan' : eceran ? 'Simpan belanja eceran' : 'Simpan PO'}
             </Button>
           </div>
         </form>

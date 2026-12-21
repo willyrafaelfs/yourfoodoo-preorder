@@ -1,6 +1,6 @@
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { tambahSupplier } from '@/modul/inventori-pembelian/actions';
-import { FormSupplier } from '@/modul/inventori-pembelian/komponen/form-supplier';
+import { FormSupplierEditor } from '@/modul/inventori-pembelian/komponen/form-supplier-editor';
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
 //   Tugas 8 · Gerry
 import { wajibPeran } from '@/lib/auth';
@@ -21,7 +21,7 @@ export default async function HalamanTambahSupplier() {
         judul="Tambah supplier"
         deskripsi="Tambahkan supplier tetap atau toko eceran baru."
       />
-      <FormSupplier aksi={tambahSupplier} teksTombol="Simpan supplier" />
+      <FormSupplierEditor aksi={tambahSupplier} teksTombol="Simpan supplier" />
     </>
   );
 }

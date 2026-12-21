@@ -1,11 +1,14 @@
 import 'server-only';
-import { and, asc, count, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   bahanBaku,
   detailPembelian,
+  detailPesanan,
   pembelianBahan,
   pengguna,
+  pesanan,
+  resepKue,
   supplier,
 } from '@/lib/db/skema';
 
@@ -41,10 +44,34 @@ export async function ambilSupplierById(idSupplier: number) {
   return baris ?? null;
 }
 
-// [AI] prompt: "Buat query pembaca bahan baku beserta supplier langganannya dan halaman daftar bahan di /admin/bahan sesuai wireframe W-12, dengan penanda bahan yang stoknya di bawah minimum."
-// Tugas 7 · Gerry
-// Mengambil daftar bahan baku dengan nama supplier langganannya (NULL = hanya dibeli eceran).
-export async function ambilDaftarBahan() {
+// [AI] prompt: "Hitung kebutuhan bahan dari pesanan terkonfirmasi yang belum diproduksi, lalu tampilkan stok tersedia, peringatan stok minimum, dan saran beli yang dibulatkan ke atas ke kelipatan beli di halaman bahan baku sesuai AB-08 dan AB-09."
+//   Tugas 9 · Gerry
+// AB-08 dan AB-09, dihitung setiap halaman dibuka (tidak disimpan sebagai kolom):
+//   kebutuhan = Σ(qty × takaran) dari pesanan berstatus terkonfirmasi (sudah dibayar, belum diproduksi)
+//   tersedia  = stok − kebutuhan;  peringatan bila tersedia ≤ stok minimum
+//   saran     = ⌈((kebutuhan + minimum) − stok) / kelipatan⌉ × kelipatan, hanya bila hasilnya > 0
+// Semua dihitung di PostgreSQL dengan NUMERIC agar tidak ada galat pembulatan pecahan seperti di JavaScript.
+// Hasil NUMERIC dibaca pg sebagai string, sama seperti kolom stok lainnya.
+export async function ambilStokDanSaranBahan() {
+  // Subquery kebutuhan per bahan, setara SQL:
+  //   SELECT r.id_bahan, SUM(d.qty * r.takaran) FROM pesanan p JOIN detail_pesanan d ... JOIN resep_kue r ...
+  //   WHERE p.status_pesanan = 'terkonfirmasi' GROUP BY r.id_bahan
+  const kebutuhanPesanan = db
+    .select({
+      idBahan: resepKue.idBahan,
+      kebutuhan: sql<string>`SUM(${detailPesanan.qty} * ${resepKue.takaran})`.as('kebutuhan'),
+    })
+    .from(pesanan)
+    .innerJoin(detailPesanan, eq(detailPesanan.idPesanan, pesanan.idPesanan))
+    .innerJoin(resepKue, eq(resepKue.idKue, detailPesanan.idKue))
+    .where(eq(pesanan.statusPesanan, 'terkonfirmasi'))
+    .groupBy(resepKue.idBahan)
+    .as('kebutuhan_pesanan');
+
+  // Bahan tanpa pesanan terkonfirmasi tidak muncul di subquery (LEFT JOIN → NULL), jadi kebutuhannya 0.
+  const kebutuhan = sql`COALESCE(${kebutuhanPesanan.kebutuhan}, 0)`;
+  const kekurangan = sql`(${kebutuhan} + ${bahanBaku.stokMinimum} - ${bahanBaku.stokSaatIni})`;
+
   return db
     .select({
       idBahan: bahanBaku.idBahan,
@@ -57,10 +84,18 @@ export async function ambilDaftarBahan() {
       hargaSatuanTerakhir: bahanBaku.hargaSatuanTerakhir,
       idSupplier: bahanBaku.idSupplier,
       namaSupplier: supplier.namaToko,
+      supplierAktif: supplier.statusAktif,
       statusAktif: bahanBaku.statusAktif,
+      kebutuhan: sql<string>`${kebutuhan}::numeric(12,3)`,
+      tersedia: sql<string>`(${bahanBaku.stokSaatIni} - ${kebutuhan})::numeric(12,3)`,
+      perluPeringatan: sql<boolean>`(${bahanBaku.stokSaatIni} - ${kebutuhan}) <= ${bahanBaku.stokMinimum}`,
+      saranBeli: sql<string>`(CASE WHEN ${kekurangan} > 0
+        THEN CEIL(${kekurangan} / ${bahanBaku.kelipatanBeli}) * ${bahanBaku.kelipatanBeli}
+        ELSE 0 END)::numeric(12,3)`,
     })
     .from(bahanBaku)
     .leftJoin(supplier, eq(bahanBaku.idSupplier, supplier.idSupplier))
+    .leftJoin(kebutuhanPesanan, eq(kebutuhanPesanan.idBahan, bahanBaku.idBahan))
     .orderBy(asc(bahanBaku.namaBahan));
 }
 
@@ -186,6 +221,12 @@ export async function ambilDetailPembelianByNomor(nomor: string) {
       namaKontak: supplier.namaKontak,
       noHpSupplier: supplier.noHp,
       namaPencatat: pengguna.nama,
+      // [AI] prompt: "Buat halaman /admin/pembelian/[nomor]/cetak berupa dokumen PO yang rapi saat dicetak dengan tombol Cetak yang memanggil window.print, serta tombol kirim PO lewat tautan wa.me ke nomor supplier."
+      //   Tugas 9 · Gerry
+      // Dokumen PO: alamat supplier untuk "Kepada", alamat dan HP pembuat PO (pemilik toko) sebagai identitas toko.
+      alamatSupplier: supplier.alamat,
+      alamatPencatat: pengguna.alamat,
+      noHpPencatat: pengguna.noHp,
       tanggal: pembelianBahan.tanggal,
       caraTerima: pembelianBahan.caraTerima,
       status: pembelianBahan.status,
