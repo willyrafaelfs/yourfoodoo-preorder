@@ -12,7 +12,7 @@ export const metadata = { title: 'Jadwal produksi' };
 export default async function HalamanJadwalProduksi({ searchParams }: PageProps<'/dapur'>) {
   // [AI] prompt: "Iya, kerjakan keduanya di branch feature/willy-akun-laporan" (pasang wajibPeran di /dapur dan hapus ambilPenggunaSementara)
   //   Tugas 8 · Willy
-  await wajibPeran('admin', 'staf_dapur');
+  const pengguna = await wajibPeran('admin', 'staf_dapur');
 
   const { tanggal: tanggalDariUrl } = await searchParams;
   const tanggal = tentukanTanggalJadwal(tanggalDariUrl);
@@ -22,7 +22,7 @@ export default async function HalamanJadwalProduksi({ searchParams }: PageProps<
     <div className="grid gap-4">
       <NavigasiTanggalProduksi tanggal={tanggal} />
       <RekapProduksi jumlahPesanan={jadwal.pesanan.length} rekap={jadwal.rekap} />
-      <DaftarPesananProduksi daftar={jadwal.pesanan} />
+      <DaftarPesananProduksi daftar={jadwal.pesanan} bolehAksi={pengguna.peran === 'staf_dapur'} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
 import { isiOngkirPesanan, ubahStatusPesanan, type StatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
 import { ambilKontakToko } from './kontak-toko';
-import { ambilTagihanPesanan } from './queries';
+import { ambilKebutuhanBahan, ambilTagihanPesanan } from './queries';
 import { catatMutasiStok } from './stok';
 import {
   formatSelisihDariMili,
@@ -871,4 +871,103 @@ export async function batalkanPesananAdmin(
   revalidatePath(`/admin/pesanan/${kode.data}`);
   revalidatePath('/admin/pesanan');
   redirect(`/admin/pesanan/${kode.data}?pesan=status`);
+}
+
+// [AI] prompt: "Tambahkan aksi mulaiProduksi untuk staf dapur yang dalam satu transaksi mengubah status pesanan menjadi diproduksi lalu memotong stok setiap bahan sebesar jumlah kue dikali takaran resep lewat catatMutasiStok, sehingga bila satu bahan kurang seluruh langkah dibatalkan, beserta aksi tandaiSiap."
+//   Tugas 9 · Adelio
+// Memulai produksi: status pesanan menjadi 'diproduksi' DAN stok semua bahan terpotong, dalam satu transaksi.
+// Stok sengaja TIDAK diperiksa lebih dulu di luar transaksi. Kekurangan dibiarkan ketahuan di tengah jalan (saat
+// catatMutasiStok mengurangi stok dan ck_bahan_stok menolaknya), sehingga ROLLBACK benar-benar terjadi: status pesanan
+// kembali 'terkonfirmasi' dan bahan yang sempat terpotong kembali utuh. Memeriksa dulu justru akan menyembunyikan itu.
+export async function mulaiProduksi(kodePesanan: string): Promise<HasilAksi> {
+  const staf = await wajibPeran('staf_dapur'); // hanya staf dapur; admin hanya melihat jadwal
+
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.' };
+
+  // Catatan langkah untuk log bila terjadi rollback: apa saja yang sempat dijalankan sebelum dibatalkan.
+  const langkah: string[] = [];
+  let bahanKurang: string | null = null;
+  let idPesanan: number | null = null;
+
+  try {
+    await db.transaction(async (tx) => {
+      const kunci = await kunciPesananAdmin(tx, kode.data);
+      idPesanan = kunci.idPesanan;
+      if (kunci.statusPesanan !== 'terkonfirmasi') {
+        throw new GalatAplikasi('BUKAN_TERKONFIRMASI', 'Produksi hanya bisa dimulai untuk pesanan yang terkonfirmasi. Pesanan ini mungkin sudah dimulai.');
+      }
+
+      await ubahStatusPesanan(tx, kunci.idPesanan, 'diproduksi');
+      langkah.push('status pesanan -> diproduksi');
+
+      // Bahan dipotong satu per satu menurut urutan id_bahan. Bila satu gagal, exception menghentikan loop dan
+      // membatalkan seluruh transaksi, termasuk potongan bahan sebelumnya.
+      for (const bahan of await ambilKebutuhanBahan(tx, kunci.idPesanan)) {
+        try {
+          await catatMutasiStok(tx, bahan.idBahan, `-${bahan.butuh}`, 'keluar_produksi', {
+            dicatatOleh: staf.idPengguna, // dari sesi, bukan dari form
+            idPesanan: kunci.idPesanan,
+          });
+          langkah.push(`potong ${bahan.namaBahan} ${bahan.butuh} ${bahan.satuan}`);
+        } catch (e) {
+          if (e instanceof GalatAplikasi && e.kode === 'STOK_KURANG') bahanKurang = bahan.namaBahan;
+          throw e;
+        }
+      }
+    });
+  } catch (e) {
+    if (!(e instanceof GalatAplikasi) || e.kode !== 'STOK_KURANG' || idPesanan === null) {
+      return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+    }
+
+    // Rollback sudah terjadi. Catat ke log: pesanan, bahan yang kurang, dan langkah yang sempat dijalankan lalu dibatalkan.
+    catatGalat(
+      'produksi',
+      new Error(
+        `Produksi ${kode.data} di-rollback: stok ${bahanKurang ?? '?'} kurang. ` +
+          `Langkah yang sempat dijalankan lalu dibatalkan: ${langkah.join('; ') || '(tidak ada)'}`,
+      ),
+    );
+
+    // Daftar lengkap bahan yang kurang dihitung ulang dari stok sekarang (stok tidak berubah karena rollback).
+    const semuaKebutuhan = await ambilKebutuhanBahan(db, idPesanan);
+    const kekurangan = semuaKebutuhan
+      .map((bahan) => ({ ...bahan, kurang: Number(bahan.butuh) - Number(bahan.stokSaatIni) }))
+      .filter((bahan) => bahan.kurang > 0)
+      .map((bahan) => `${bahan.namaBahan} kurang ${formatAngka(bahan.kurang.toFixed(3))} ${bahan.satuan}`);
+
+    return {
+      berhasil: false,
+      pesan: `Produksi ditahan: stok ${kekurangan.join(', ') || (bahanKurang ?? 'bahan')}. Hubungi admin untuk belanja eceran atau penyesuaian.`,
+    };
+  }
+
+  revalidatePath('/dapur');
+  return { berhasil: true, pesan: 'Produksi dimulai, stok bahan sudah terpotong.' };
+}
+
+// [AI] prompt: "Tambahkan aksi mulaiProduksi untuk staf dapur yang dalam satu transaksi mengubah status pesanan menjadi diproduksi lalu memotong stok setiap bahan sebesar jumlah kue dikali takaran resep lewat catatMutasiStok, sehingga bila satu bahan kurang seluruh langkah dibatalkan, beserta aksi tandaiSiap."
+//   Tugas 9 · Adelio
+// Pesanan selesai dibuat dan siap diserahkan. Hanya dari status diproduksi.
+export async function tandaiSiap(kodePesanan: string): Promise<HasilAksi> {
+  await wajibPeran('staf_dapur');
+
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.' };
+
+  try {
+    await db.transaction(async (tx) => {
+      const kunci = await kunciPesananAdmin(tx, kode.data);
+      if (kunci.statusPesanan !== 'diproduksi') {
+        throw new GalatAplikasi('BUKAN_DIPRODUKSI', 'Hanya pesanan yang sedang diproduksi yang bisa ditandai siap.');
+      }
+      await ubahStatusPesanan(tx, kunci.idPesanan, 'siap');
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+
+  revalidatePath('/dapur');
+  return { berhasil: true, pesan: 'Pesanan ditandai siap.' };
 }

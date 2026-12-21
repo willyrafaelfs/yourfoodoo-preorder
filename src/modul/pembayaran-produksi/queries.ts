@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, desc, eq, gt, inArray, ne, or, sql, sum, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Transaksi } from '@/lib/db';
-import { bahanBaku, detailPesanan, kue, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
+import { bahanBaku, detailPesanan, kue, kuotaHarian, pembayaran, pengguna, pesanan, resepKue, riwayatStok } from '@/lib/db/skema';
 import { tambahHari } from '@/modul/katalog-pesanan/validasi';
 import { hariIniWIB } from '@/lib/util/waktu-wib';
 import {
@@ -599,4 +599,30 @@ export async function ambilJadwalProduksi(tanggal: string) {
     // SUM() dari kolom SMALLINT dibaca pg sebagai string, jadi diubah ke angka.
     rekap: rekap.map((baris) => ({ ...baris, jumlah: Number(baris.jumlah) })),
   };
+}
+
+// [AI] prompt: "Tambahkan aksi mulaiProduksi untuk staf dapur yang dalam satu transaksi mengubah status pesanan menjadi diproduksi lalu memotong stok setiap bahan sebesar jumlah kue dikali takaran resep lewat catatMutasiStok, sehingga bila satu bahan kurang seluruh langkah dibatalkan, beserta aksi tandaiSiap."
+//   Tugas 9 · Adelio
+// Kebutuhan bahan satu pesanan = SUM(jumlah kue × takaran resep) per bahan. Dibulatkan KE ATAS ke 3 desimal karena
+// catatMutasiStok hanya menerima 3 desimal (takaran resep punya 4); lebih baik terpotong sedikit berlebih daripada kurang.
+// Kolom stokSaatIni ikut dibaca hanya untuk menyusun pesan setelah rollback, bukan untuk memeriksa stok sebelum produksi.
+export async function ambilKebutuhanBahan(klien: typeof db | Transaksi, idPesanan: number) {
+  // Setara SQL: SELECT r.id_bahan, b.nama_bahan, b.satuan, b.stok_saat_ini,
+  //                    ROUND(CEIL(SUM(d.qty * r.takaran) * 1000) / 1000, 3) AS butuh
+  //             FROM detail_pesanan d JOIN resep_kue r ON r.id_kue = d.id_kue JOIN bahan_baku b ON b.id_bahan = r.id_bahan
+  //             WHERE d.id_pesanan = $1 GROUP BY r.id_bahan, b.nama_bahan, b.satuan, b.stok_saat_ini ORDER BY r.id_bahan;
+  return klien
+    .select({
+      idBahan: resepKue.idBahan,
+      namaBahan: bahanBaku.namaBahan,
+      satuan: bahanBaku.satuan,
+      stokSaatIni: bahanBaku.stokSaatIni,
+      butuh: sql<string>`round(ceil(sum(${detailPesanan.qty} * ${resepKue.takaran}) * 1000) / 1000, 3)`,
+    })
+    .from(detailPesanan)
+    .innerJoin(resepKue, eq(detailPesanan.idKue, resepKue.idKue))
+    .innerJoin(bahanBaku, eq(resepKue.idBahan, bahanBaku.idBahan))
+    .where(eq(detailPesanan.idPesanan, idPesanan))
+    .groupBy(resepKue.idBahan, bahanBaku.namaBahan, bahanBaku.satuan, bahanBaku.stokSaatIni)
+    .orderBy(asc(resepKue.idBahan));
 }
