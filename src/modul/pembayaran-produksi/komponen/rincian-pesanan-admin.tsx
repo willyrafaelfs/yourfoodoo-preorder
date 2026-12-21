@@ -80,6 +80,11 @@ export function RincianPesananAdmin({ pesanan }: { pesanan: NonNullable<Awaited<
           <Baris label="Total">
             <span className="font-semibold tabular-nums">{formatRupiah(pesanan.total)}</span>
           </Baris>
+          <Baris label="Tagihan berikutnya">
+            {pesanan.tagihan?.tagihan
+              ? `${LABEL_JENIS_PEMBAYARAN[pesanan.tagihan.tagihan.jenis]} ${formatRupiah(pesanan.tagihan.tagihan.nominal)}`
+              : (pesanan.tagihan?.alasan ?? '—')}
+          </Baris>
         </dl>
       </section>
 

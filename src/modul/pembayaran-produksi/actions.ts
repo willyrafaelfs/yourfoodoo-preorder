@@ -13,7 +13,7 @@ import { catatGalat } from '@/lib/log';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
-import { ubahStatusPesanan, type StatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
+import { isiOngkirPesanan, ubahStatusPesanan, type StatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
 import { ambilKontakToko } from './kontak-toko';
 import { ambilTagihanPesanan } from './queries';
 import { catatMutasiStok } from './stok';
@@ -23,7 +23,9 @@ import {
   jumlahBertanda,
   LABEL_JENIS_PEMBAYARAN,
   PESAN_PENYESUAIAN_TERKUNCI,
+  skemaBatalAdmin,
   skemaKodePesanan,
+  skemaOngkir,
   skemaPembayaran,
   skemaPenyesuaian,
   skemaUbahPenyesuaian,
@@ -710,4 +712,163 @@ export async function batalkanPesananSaya(kodePesanan: string): Promise<HasilAks
   revalidatePath(`/pesanan/${kode.data}`);
   revalidatePath('/pesanan');
   return { berhasil: true, pesan: 'Pesanan dibatalkan.' };
+}
+
+// [AI] prompt: "Tambahkan aksi admin di detail pesanan untuk mengisi ongkir lewat isiOngkirPesanan, menyelesaikan pesanan yang sudah lunas, dan membatalkan pesanan sebelum diproduksi dengan alasan wajib serta menandai pembayaran yang sudah diterima sebagai dikembalikan dalam satu transaksi."
+//   Tugas 9 · Adelio
+// Dipakai tiga aksi admin di bawah. Pesanan dikunci supaya status yang diperiksa tidak berubah oleh orang lain
+// (pelanggan, admin lain, atau dapur) sebelum perubahannya disimpan.
+async function kunciPesananAdmin(tx: Transaksi, kodePesanan: string) {
+  const [baris] = await tx
+    .select({
+      idPesanan: pesanan.idPesanan,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+    })
+    .from(pesanan)
+    .where(eq(pesanan.kodePesanan, kodePesanan))
+    .for('update');
+  if (!baris) throw new GalatAplikasi('PESANAN_TIDAK_ADA', 'Pesanan tidak ditemukan.');
+  return baris;
+}
+
+// [AI] prompt: "Tambahkan aksi admin di detail pesanan untuk mengisi ongkir lewat isiOngkirPesanan, menyelesaikan pesanan yang sudah lunas, dan membatalkan pesanan sebelum diproduksi dengan alasan wajib serta menandai pembayaran yang sudah diterima sebagai dikembalikan dalam satu transaksi."
+//   Tugas 9 · Adelio
+// Mengisi ongkir pesanan dikirim. Setelah terisi, tagihan pelunasan muncul dengan sendirinya karena
+// ambilTagihanPesanan membaca ongkir dari pesanan (AB-11). Aturan siapa yang boleh diisi ada di isiOngkirPesanan.
+export async function isiOngkir(kodePesanan: string, _stateSebelum: HasilAksi, formData: FormData): Promise<HasilAksi> {
+  await wajibPeran('admin'); // di luar try/catch karena redirect() melempar error khusus
+
+  const nilai = { ongkir: String(formData.get('ongkir') ?? '') };
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.', nilai };
+
+  const hasil = skemaOngkir.safeParse(nilai);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai,
+    };
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      const kunci = await kunciPesananAdmin(tx, kode.data);
+      await isiOngkirPesanan(tx, kunci.idPesanan, hasil.data.ongkir);
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e), nilai };
+  }
+
+  revalidatePath(`/admin/pesanan/${kode.data}`);
+  redirect(`/admin/pesanan/${kode.data}?pesan=diubah`);
+}
+
+// [AI] prompt: "Tambahkan aksi admin di detail pesanan untuk mengisi ongkir lewat isiOngkirPesanan, menyelesaikan pesanan yang sudah lunas, dan membatalkan pesanan sebelum diproduksi dengan alasan wajib serta menandai pembayaran yang sudah diterima sebagai dikembalikan dalam satu transaksi."
+//   Tugas 9 · Adelio
+// Menyelesaikan pesanan setelah diserahkan ke pelanggan. Hanya dari status siap dan hanya bila sudah lunas;
+// ubahStatusPesanan juga menolak selesai tanpa lunas, tetapi diperiksa dulu di sini agar pesannya jelas.
+export async function selesaikanPesanan(kodePesanan: string): Promise<HasilAksi> {
+  await wajibPeran('admin');
+
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.' };
+
+  try {
+    await db.transaction(async (tx) => {
+      const kunci = await kunciPesananAdmin(tx, kode.data);
+      if (kunci.statusPesanan !== 'siap') {
+        throw new GalatAplikasi('BELUM_SIAP', 'Pesanan baru bisa diselesaikan setelah berstatus siap dari dapur.');
+      }
+      if (kunci.statusPembayaran !== 'lunas') {
+        // Sisa tagihan dihitung dari pembayaran yang sudah diterima, supaya admin tahu berapa yang kurang.
+        const rincian = await ambilTagihanPesanan(kode.data, tx);
+        const sisa = rincian ? rincian.total - rincian.sudahDibayar : 0;
+        throw new GalatAplikasi(
+          'PESANAN_BELUM_LUNAS',
+          `Pesanan belum lunas${sisa > 0 ? `, sisa ${formatRupiah(sisa)}` : ''}. Catat dan verifikasi pelunasannya dulu sebelum diselesaikan.`,
+        );
+      }
+      await ubahStatusPesanan(tx, kunci.idPesanan, 'selesai');
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+
+  revalidatePath(`/admin/pesanan/${kode.data}`);
+  revalidatePath('/admin/pesanan');
+  return { berhasil: true, pesan: 'Pesanan ditandai selesai.' };
+}
+
+// [AI] prompt: "Tambahkan aksi admin di detail pesanan untuk mengisi ongkir lewat isiOngkirPesanan, menyelesaikan pesanan yang sudah lunas, dan membatalkan pesanan sebelum diproduksi dengan alasan wajib serta menandai pembayaran yang sudah diterima sebagai dikembalikan dalam satu transaksi."
+//   Tugas 9 · Adelio
+// Pembatalan oleh admin (AB-06), hanya sebelum diproduksi karena bahan sudah terpotong setelah itu. Dalam satu transaksi:
+// pembayaran 'diterima' menjadi 'dikembalikan', pembayaran 'menunggu' menjadi 'ditolak', lalu status pesanan menjadi
+// 'dibatalkan'. Bila salah satu gagal, tidak ada yang berubah, sehingga tidak mungkin pesanan batal tetapi uangnya
+// masih tercatat sebagai pemasukan di laporan.
+export async function batalkanPesananAdmin(
+  kodePesanan: string,
+  _stateSebelum: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const admin = await wajibPeran('admin');
+
+  const nilai = { alasan: String(formData.get('alasan') ?? '') };
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.', nilai };
+
+  const hasil = skemaBatalAdmin.safeParse(nilai);
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai,
+    };
+  }
+  const { alasan } = hasil.data;
+
+  try {
+    await db.transaction(async (tx) => {
+      const kunci = await kunciPesananAdmin(tx, kode.data);
+      if (['diproduksi', 'siap'].includes(kunci.statusPesanan)) {
+        throw new GalatAplikasi('SUDAH_DIPRODUKSI', 'Pesanan sudah diproduksi sehingga tidak bisa dibatalkan.');
+      }
+      if (kunci.statusPesanan === 'selesai') {
+        throw new GalatAplikasi('SUDAH_SELESAI', 'Pesanan sudah selesai sehingga tidak bisa dibatalkan.');
+      }
+      if (kunci.statusPesanan === 'dibatalkan') {
+        throw new GalatAplikasi('SUDAH_DIBATALKAN', 'Pesanan ini sudah dibatalkan.');
+      }
+
+      const catatan = `Pesanan dibatalkan admin: ${alasan}`.slice(0, 255);
+      // Setara SQL: UPDATE pembayaran SET status_verifikasi = 'dikembalikan', catatan = $1
+      //             WHERE id_pesanan = $2 AND status_verifikasi = 'diterima';
+      // waktu_verifikasi tidak diubah: itu waktu uangnya diterima, dasar periode laporan sebelum dikembalikan.
+      await tx
+        .update(pembayaran)
+        .set({ statusVerifikasi: 'dikembalikan', catatan })
+        .where(and(eq(pembayaran.idPesanan, kunci.idPesanan), eq(pembayaran.statusVerifikasi, 'diterima')));
+
+      // Laporan yang belum diperiksa menjadi 'ditolak'. ck_bayar_verifikasi mewajibkan pemverifikasi dan waktunya.
+      await tx
+        .update(pembayaran)
+        .set({ statusVerifikasi: 'ditolak', diverifikasiOleh: admin.idPengguna, waktuVerifikasi: sql`now()`, catatan })
+        .where(and(eq(pembayaran.idPesanan, kunci.idPesanan), eq(pembayaran.statusVerifikasi, 'menunggu')));
+
+      // Uang sudah dikembalikan, jadi status pembayaran pesanan kembali ke belum_bayar (bukan 'dp' atau 'lunas').
+      await ubahStatusPesanan(tx, kunci.idPesanan, 'dibatalkan', {
+        alasanBatal: alasan,
+        statusPembayaran: 'belum_bayar',
+      });
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e), nilai };
+  }
+
+  revalidatePath(`/admin/pesanan/${kode.data}`);
+  revalidatePath('/admin/pesanan');
+  redirect(`/admin/pesanan/${kode.data}?pesan=status`);
 }
