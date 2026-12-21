@@ -2,7 +2,7 @@
 //   Tugas 8 · Jiyad
 import 'server-only';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Transaksi } from '@/lib/db';
 import { GalatAplikasi } from '@/lib/db/galat';
 import { pesanan } from '@/lib/db/skema';
@@ -94,5 +94,53 @@ export async function ubahStatusPesanan(
         ? { alasanBatal: opsi?.alasanBatal?.trim() }
         : {}),
     })
+    .where(eq(pesanan.idPesanan, idPesanan));
+}
+
+// [AI] prompt: "Tambahkan fungsi isiOngkirPesanan sesuai kontrak yang mengunci baris pesanan, memeriksa metode kirim, status, dan status pembayaran, lalu mengisi ongkir dan menghitung ulang total."
+//   Tugas 9 · Jiyad
+/** AB-11. Mengisi ongkir pesanan dikirim dan menghitung ulang total = subtotal + ongkir. WAJIB di dalam transaksi tx.
+ *  Hanya untuk metode 'kirim', status terkonfirmasi/diproduksi/siap, dan status pembayaran 'dp'.
+ *  ongkir: string rupiah bulat 0–500000. Melempar GalatAplikasi 'ONGKIR_TIDAK_SAH' dengan pesan yang jelas. */
+export async function isiOngkirPesanan(tx: Transaksi, idPesanan: number, ongkir: string): Promise<void> {
+  // Hanya digit (rupiah bulat): menolak "", "12,5", "-1", dan "1e3" sebelum menyentuh basis data.
+  if (!/^\d{1,7}$/.test(ongkir) || Number(ongkir) > 500000) {
+    throw new GalatAplikasi('ONGKIR_TIDAK_SAH', 'Ongkir harus berupa rupiah bulat antara 0 dan 500.000.');
+  }
+
+  // Kunci baris supaya status dan pembayaran yang diperiksa tidak berubah sebelum UPDATE di bawah.
+  const [dataPesanan] = await tx
+    .select({
+      metodeTerima: pesanan.metodeTerima,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+    })
+    .from(pesanan)
+    .where(eq(pesanan.idPesanan, idPesanan))
+    .for('update');
+
+  if (!dataPesanan) {
+    throw new GalatAplikasi('PESANAN_TIDAK_ADA', 'Pesanan tidak ditemukan.');
+  }
+
+  if (dataPesanan.metodeTerima !== 'kirim') {
+    throw new GalatAplikasi('ONGKIR_TIDAK_SAH', 'Ongkir hanya untuk pesanan yang dikirim.');
+  }
+
+  if (!['terkonfirmasi', 'diproduksi', 'siap'].includes(dataPesanan.statusPesanan)) {
+    throw new GalatAplikasi(
+      'ONGKIR_TIDAK_SAH',
+      'Ongkir hanya bisa diisi untuk pesanan yang sudah terkonfirmasi, diproduksi, atau siap.',
+    );
+  }
+
+  if (dataPesanan.statusPembayaran !== 'dp') {
+    throw new GalatAplikasi('ONGKIR_TIDAK_SAH', 'Ongkir hanya bisa diisi saat pembayaran baru berstatus DP.');
+  }
+
+  // Total dihitung di basis data dengan NUMERIC agar tidak ada selisih pembulatan angka desimal JavaScript.
+  await tx
+    .update(pesanan)
+    .set({ ongkir, total: sql`${pesanan.subtotal} + ${ongkir}::numeric` })
     .where(eq(pesanan.idPesanan, idPesanan));
 }
