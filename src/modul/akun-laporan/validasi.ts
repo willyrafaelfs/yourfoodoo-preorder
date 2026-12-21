@@ -207,3 +207,64 @@ export const skemaProfil = z.object({
   // Opsional: kosong disimpan sebagai NULL oleh Server Action.
   patokanAlamat: z.string().trim().max(150, { error: 'Patokan paling banyak 150 karakter.' }),
 });
+
+// [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
+//   Tugas 9 · Willy
+// Rentang laporan paling panjang 366 hari (satu tahun kabisat penuh), supaya satu permintaan tidak
+// membuat server menjumlah data bertahun-tahun.
+export const RENTANG_LAPORAN_MAKSIMUM_HARI = 366;
+
+// [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
+//   Tugas 9 · Willy
+// Jumlah hari dari awal sampai akhir, kedua tanggal ikut dihitung: 1–31 Okt = 31 hari.
+// Dihitung di UTC agar tidak bergeser karena zona waktu atau pergantian jam.
+export function hitungJumlahHari(awal: string, akhir: string): number {
+  const keMilidetik = (tanggal: string) => {
+    const [tahun, bulan, hari] = tanggal.split('-').map(Number);
+    return Date.UTC(tahun, bulan - 1, hari);
+  };
+  return Math.round((keMilidetik(akhir) - keMilidetik(awal)) / 86_400_000) + 1;
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
+//   Tugas 9 · Willy
+// Satu tanggal dari URL. z.iso.date() menolak tanggal yang tidak ada (2026-02-30), tetapi menerima tahun
+// 0000 yang ditolak PostgreSQL, jadi tahun wajib diawali angka 1–9 (pelajaran dari perbaikan bulan 0000).
+const tanggalLaporan = z
+  .string()
+  .trim()
+  .min(1, { error: 'Tanggal wajib diisi.', abort: true })
+  .regex(/^[1-9]\d{3}-\d{2}-\d{2}$/, { error: 'Format tanggal harus YYYY-MM-DD, misalnya 2026-12-01.', abort: true })
+  .pipe(z.iso.date({ error: 'Tanggal tidak ada di kalender.' }));
+
+// [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
+//   Tugas 9 · Willy
+// Filter rentang laporan penjualan. Dipakai halaman /admin/laporan/penjualan dan ekspor CSV-nya,
+// supaya keduanya menolak dan menerima isian yang sama. Galat rentang ditempel di kolom "akhir".
+export const skemaFilterRentang = z
+  .object({ awal: tanggalLaporan, akhir: tanggalLaporan })
+  .refine((f) => f.awal <= f.akhir, {
+    error: 'Tanggal akhir tidak boleh sebelum tanggal awal.',
+    path: ['akhir'],
+    abort: true,
+  })
+  .refine((f) => hitungJumlahHari(f.awal, f.akhir) <= RENTANG_LAPORAN_MAKSIMUM_HARI, {
+    error: `Rentang paling panjang ${RENTANG_LAPORAN_MAKSIMUM_HARI} hari.`,
+    path: ['akhir'],
+  });
+
+// [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
+//   Tugas 9 · Willy
+export type FilterRentang = z.infer<typeof skemaFilterRentang>;
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// Filter bulan laporan laba bersih (?bulan=2026-10). Tahun diawali 1–9 karena PostgreSQL menolak tahun 0000.
+// Dipakai halaman /admin/laporan/laba-bersih dan ekspor CSV-nya.
+export const skemaFilterBulan = z.object({
+  bulan: z
+    .string()
+    .trim()
+    .min(1, { error: 'Bulan wajib diisi.', abort: true })
+    .regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, { error: 'Format bulan harus YYYY-MM, misalnya 2026-10.' }),
+});
