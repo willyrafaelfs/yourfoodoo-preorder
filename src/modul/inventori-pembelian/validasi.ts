@@ -281,6 +281,64 @@ export const skemaFormPo = z.object({
 //   Tugas 8 · Gerry
 export type DataFormPo = z.infer<typeof skemaFormPo>;
 
+// [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+//   Tugas 9 · Gerry
+// Form belanja eceran (W-14 tab Catat eceran). Aturannya sama dengan form PO (B.3 Tugas 8), bedanya:
+// tidak ada cara terima, dan ada ongkos (opsional, kosong = 0) yang ikut masuk total biaya.
+// Baris bahan memakai skemaBarisPo yang sama; qtyDipesan di sini berarti jumlah yang dibeli.
+export const skemaFormEceran = z.object({
+  idSupplier: z
+    .string()
+    .trim()
+    .min(1, { error: 'Pilih supplier atau toko eceran yang masih aktif.', abort: true })
+    .regex(/^\d+$/, { error: 'Pilih supplier atau toko eceran yang masih aktif.' })
+    .transform((teks) => Number(teks)),
+  tanggal: z
+    .string()
+    .trim()
+    .min(1, { error: 'Tanggal belanja wajib diisi.', abort: true })
+    .pipe(z.iso.date({ error: 'Format tanggal belanja tidak valid.' }))
+    .refine((tgl) => tgl <= hariIniWIB(), {
+      error: 'Tanggal belanja tidak boleh di masa depan.',
+    }),
+  ongkos: z
+    .string()
+    .trim()
+    .refine((teks) => teks === '' || POLA_DESIMAL_2.test(teks), {
+      error: 'Ongkos harus angka >= 0 (maksimal 2 desimal).',
+      abort: true,
+    })
+    .transform((teks) => (teks === '' ? 0 : parseAngkaLokal(teks)))
+    .pipe(
+      z
+        .number({ error: 'Ongkos harus berupa angka.' })
+        .min(0, { error: 'Ongkos tidak boleh negatif.' })
+        .max(MAKS_HARGA_SATUAN, { error: 'Ongkos terlalu besar.' }),
+    ),
+  catatan: z
+    .string()
+    .trim()
+    .max(255, { error: 'Catatan paling banyak 255 karakter.' })
+    .transform((teks) => (teks === '' ? null : teks)),
+  items: z
+    .array(skemaBarisPo)
+    .min(1, { error: 'Minimal 1 baris bahan harus diisi.' })
+    .max(MAKS_BARIS_PO, { error: 'Maksimal 20 baris bahan dalam satu belanja eceran.' }),
+}).superRefine((data, context) => {
+  const subtotal = data.items.reduce((total, item) => total + item.qtyDipesan * item.hargaSatuan, 0);
+  if (Number((subtotal + data.ongkos).toFixed(2)) > MAKS_TOTAL_BIAYA) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Total belanja melebihi kapasitas penyimpanan (maksimal Rp9.999.999.999,99).',
+      path: ['items'],
+    });
+  }
+});
+
+// [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+//   Tugas 9 · Gerry
+export type DataFormEceran = z.infer<typeof skemaFormEceran>;
+
 // [AI] prompt: "Buat skema validasi server untuk form PO dan form penerimaan dengan pesan galat spesifik per baris, serta fungsi pembuat nomor PO-yymm-nnn yang mencoba ulang bila nomor bentrok."
 //   Tugas 8 · Gerry
 export const skemaBarisTerimaPo = z.object({
