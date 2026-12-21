@@ -3,7 +3,7 @@ import { PlusIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { PesanHalaman } from '@/components/umum/pesan-halaman';
-import { TabelSupplierAktif } from '@/modul/inventori-pembelian/komponen/tabel-supplier-aktif';
+import { TabelSupplier } from '@/modul/inventori-pembelian/komponen/tabel-supplier';
 import { ambilDaftarSupplier } from '@/modul/inventori-pembelian/queries';
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
 //   Tugas 8 · Gerry
@@ -39,7 +39,7 @@ export default async function HalamanSupplier({
         }
       />
       <PesanHalaman pesan={pesan} />
-      <TabelSupplierAktif daftar={daftar} />
+      <TabelSupplier daftar={daftar} />
     </>
   );
 }

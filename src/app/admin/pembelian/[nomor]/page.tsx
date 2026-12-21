@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { PesanHalaman } from '@/components/umum/pesan-halaman';
 import { hariIniWIB } from '@/lib/util/waktu-wib';
-import { FormPenerimaanPo } from '@/modul/inventori-pembelian/komponen/form-penerimaan-po';
+import { FormTerimaPo } from '@/modul/inventori-pembelian/komponen/form-terima-po';
 import { ambilDetailPembelianByNomor } from '@/modul/inventori-pembelian/queries';
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
 //   Tugas 8 · Gerry
@@ -62,7 +62,7 @@ export default async function HalamanDetailPembelian({
         }
       />
       <PesanHalaman pesan={pesan} />
-      <FormPenerimaanPo
+      <FormTerimaPo
         detail={detail}
         tanggalDefault={hariIniWIB()}
       />

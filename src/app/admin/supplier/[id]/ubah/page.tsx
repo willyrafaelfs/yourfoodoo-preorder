@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { ubahSupplier } from '@/modul/inventori-pembelian/actions';
-import { FormSupplierEditor } from '@/modul/inventori-pembelian/komponen/form-supplier-editor';
+import { FormSupplier } from '@/modul/inventori-pembelian/komponen/form-supplier';
 import { ambilSupplierById } from '@/modul/inventori-pembelian/queries';
 import { ubahKeId } from '@/modul/inventori-pembelian/validasi';
 // [AI] prompt: "Pasang wajibPeran('admin') di setiap halaman dan Server Action modul supplier, bahan baku, dan pembelian, isi dicatat_oleh dari pengguna yang masuk, jalankan lint dan build, lalu buat template tabel uji kosong di docs/uji/tugas8-gerry.md."
@@ -30,7 +30,7 @@ export default async function HalamanUbahSupplier({
   return (
     <>
       <JudulHalaman judul={`Ubah ${data.namaToko}`} />
-      <FormSupplierEditor
+      <FormSupplier
         aksi={ubahSupplier.bind(null, idSupplier)}
         data={data}
         teksTombol="Simpan perubahan"
