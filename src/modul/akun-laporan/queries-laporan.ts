@@ -8,9 +8,19 @@ import 'server-only';
 import { and, asc, between, count, countDistinct, desc, eq, notInArray, sql, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { detailPesanan, kue, kuotaHarian, pesanan } from '@/lib/db/skema';
+import {
+  detailPesanan,
+  kue,
+  kuotaHarian,
+  pembayaran,
+  pembelianBahan,
+  pengeluaranOperasional,
+  pengguna,
+  pesanan,
+  supplier,
+} from '@/lib/db/skema';
 import { bulanIniWIB, rentangBulan } from '@/lib/util/waktu-wib';
-import { skemaFilterRentang, type FilterRentang } from './validasi';
+import { skemaFilterBulan, skemaFilterRentang, type FilterRentang } from './validasi';
 
 // [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
 //   Tugas 9 · Willy
@@ -139,4 +149,179 @@ export async function ambilPenjualanPerTanggal(filter: FilterRentang) {
     .where(syaratPenjualan(filter))
     .groupBy(kuotaHarian.tanggal)
     .orderBy(asc(kuotaHarian.tanggal));
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// Filter bulan laporan laba bersih: bulan sah beserta tanggal awal-akhirnya, atau pesan galat.
+// Bulan yang tidak ada di URL diisi bulan ini (WIB); bulan yang salah ditolak, tidak diganti diam-diam.
+export type FilterBulanLaporan = { bulan: string; awal: string; akhir: string };
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+export function tentukanFilterBulanLaporan(
+  bulanDariUrl: string | string[] | undefined,
+): { sah: true; filter: FilterBulanLaporan } | { sah: false; isian: string; galat: string[] } {
+  const isian = (Array.isArray(bulanDariUrl) ? bulanDariUrl[0] : bulanDariUrl) ?? bulanIniWIB();
+  const hasil = skemaFilterBulan.safeParse({ bulan: isian });
+  if (!hasil.success) {
+    return { sah: false, isian, galat: z.flattenError(hasil.error).fieldErrors.bulan ?? [] };
+  }
+  return { sah: true, filter: { bulan: hasil.data.bulan, ...rentangBulan(hasil.data.bulan) } };
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// AB-12: tiga komponen, masing-masing dengan tanggal patokannya sendiri.
+//   Pemasukan    : pembayaran berstatus 'diterima', menurut TANGGAL VERIFIKASI (uang dipastikan masuk).
+//                  Status 'dikembalikan' (refund) dan 'ditolak' tidak ikut, karena uangnya tidak tinggal di toko.
+//                  waktu_verifikasi bertipe TIMESTAMPTZ, jadi diubah dulu ke jam WIB sebelum diambil tanggalnya;
+//                  tanpa itu, verifikasi pukul 00.30 WIB tanggal 1 bisa terhitung ke bulan sebelumnya (UTC).
+//   Belanja bahan: pembelian_bahan berstatus 'diterima' menurut tanggal_diterima, dari total_biaya (PO dan eceran).
+//   Operasional  : pengeluaran_operasional menurut tanggal.
+function syaratPemasukan({ awal, akhir }: FilterBulanLaporan) {
+  return and(
+    eq(pembayaran.statusVerifikasi, 'diterima'),
+    sql`(${pembayaran.waktuVerifikasi} at time zone 'Asia/Jakarta')::date between ${awal} and ${akhir}`,
+  );
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+function syaratBelanjaBahan({ awal, akhir }: FilterBulanLaporan) {
+  return and(eq(pembelianBahan.status, 'diterima'), between(pembelianBahan.tanggalDiterima, awal, akhir));
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+function syaratOperasional({ awal, akhir }: FilterBulanLaporan) {
+  return between(pengeluaranOperasional.tanggal, awal, akhir);
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// Ringkasan laba bersih. Bentuknya sama dengan query 4f Tugas 6 (db/sql/05_uji_integritas.sql): tiga subquery
+// SUM, lalu laba dihitung di SQL agar pengurangan NUMERIC tetap tepat sampai sen.
+// Setara SQL:
+//   SELECT pemasukan, belanja_bahan, operasional, pemasukan - (belanja_bahan + operasional) AS laba_bersih
+//   FROM (SELECT (SELECT COALESCE(SUM(nominal), 0) FROM pembayaran WHERE <syarat pemasukan>) AS pemasukan,
+//                (SELECT COALESCE(SUM(total_biaya), 0) FROM pembelian_bahan WHERE <syarat belanja>) AS belanja_bahan,
+//                (SELECT COALESCE(SUM(nominal), 0) FROM pengeluaran_operasional WHERE <syarat operasional>) AS operasional
+//        ) AS ringkas;
+export async function ambilRingkasanLabaBersih(filter: FilterBulanLaporan) {
+  const pemasukan = db
+    .select({ jumlah: sql`coalesce(sum(${pembayaran.nominal}), 0)` })
+    .from(pembayaran)
+    .where(syaratPemasukan(filter));
+  const belanjaBahan = db
+    .select({ jumlah: sql`coalesce(sum(${pembelianBahan.totalBiaya}), 0)` })
+    .from(pembelianBahan)
+    .where(syaratBelanjaBahan(filter));
+  const operasional = db
+    .select({ jumlah: sql`coalesce(sum(${pengeluaranOperasional.nominal}), 0)` })
+    .from(pengeluaranOperasional)
+    .where(syaratOperasional(filter));
+
+  const hasil = await db.execute<{
+    pemasukan: string;
+    belanja_bahan: string;
+    operasional: string;
+    laba_bersih: string;
+  }>(sql`
+    select pemasukan, belanja_bahan, operasional, pemasukan - (belanja_bahan + operasional) as laba_bersih
+    from (select (${pemasukan}) as pemasukan, (${belanjaBahan}) as belanja_bahan, (${operasional}) as operasional) as ringkas
+  `);
+
+  const baris = hasil.rows[0];
+  return {
+    pemasukan: baris.pemasukan,
+    belanjaBahan: baris.belanja_bahan,
+    operasional: baris.operasional,
+    labaBersih: baris.laba_bersih,
+  };
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// Pecahan tiap komponen untuk keterangan di bawah angkanya (wireframe W-18), masing-masing GROUP BY:
+// pemasukan per jenis bayar, belanja per jenis pembelian (PO/eceran), operasional per kategori.
+export async function ambilPecahanLabaBersih(filter: FilterBulanLaporan) {
+  const [pemasukanPerJenis, belanjaPerJenis, operasionalPerKategori] = await Promise.all([
+    db
+      .select({ kunci: pembayaran.jenis, jumlahTransaksi: count(), nilai: sum(pembayaran.nominal).mapWith(String) })
+      .from(pembayaran)
+      .where(syaratPemasukan(filter))
+      .groupBy(pembayaran.jenis),
+    db
+      .select({
+        kunci: pembelianBahan.jenis,
+        jumlahTransaksi: count(),
+        nilai: sum(pembelianBahan.totalBiaya).mapWith(String),
+      })
+      .from(pembelianBahan)
+      .where(syaratBelanjaBahan(filter))
+      .groupBy(pembelianBahan.jenis),
+    db
+      .select({
+        kunci: pengeluaranOperasional.kategori,
+        jumlahTransaksi: count(),
+        nilai: sum(pengeluaranOperasional.nominal).mapWith(String),
+      })
+      .from(pengeluaranOperasional)
+      .where(syaratOperasional(filter))
+      .groupBy(pengeluaranOperasional.kategori),
+  ]);
+  return { pemasukanPerJenis, belanjaPerJenis, operasionalPerKategori };
+}
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// Rincian transaksi tiap komponen, supaya setiap angka bisa ditelusuri sampai ke barisnya.
+// Syaratnya memakai fungsi yang SAMA dengan ringkasan, jadi jumlah rincian pasti sama dengan angkanya.
+// Setara SQL (pemasukan):
+//   SELECT b.id_pembayaran, b.waktu_verifikasi, b.jenis, b.nominal, p.kode_pesanan, u.nama
+//   FROM pembayaran b JOIN pesanan p ON p.id_pesanan = b.id_pesanan JOIN pengguna u ON u.id_pengguna = p.id_pelanggan
+//   WHERE <syarat pemasukan> ORDER BY b.waktu_verifikasi;
+export async function ambilRincianLabaBersih(filter: FilterBulanLaporan) {
+  const [pemasukan, belanjaBahan, operasional] = await Promise.all([
+    db
+      .select({
+        idPembayaran: pembayaran.idPembayaran,
+        waktuVerifikasi: pembayaran.waktuVerifikasi,
+        jenis: pembayaran.jenis,
+        nominal: pembayaran.nominal,
+        kodePesanan: pesanan.kodePesanan,
+        namaPelanggan: pengguna.nama,
+      })
+      .from(pembayaran)
+      .innerJoin(pesanan, eq(pembayaran.idPesanan, pesanan.idPesanan))
+      .innerJoin(pengguna, eq(pesanan.idPelanggan, pengguna.idPengguna))
+      .where(syaratPemasukan(filter))
+      .orderBy(asc(pembayaran.waktuVerifikasi), asc(pembayaran.idPembayaran)),
+    db
+      .select({
+        idPembelian: pembelianBahan.idPembelian,
+        nomor: pembelianBahan.nomor,
+        jenis: pembelianBahan.jenis,
+        tanggalDiterima: pembelianBahan.tanggalDiterima,
+        namaSupplier: supplier.namaToko,
+        totalBiaya: pembelianBahan.totalBiaya,
+      })
+      .from(pembelianBahan)
+      .innerJoin(supplier, eq(pembelianBahan.idSupplier, supplier.idSupplier))
+      .where(syaratBelanjaBahan(filter))
+      .orderBy(asc(pembelianBahan.tanggalDiterima), asc(pembelianBahan.nomor)),
+    db
+      .select({
+        idPengeluaran: pengeluaranOperasional.idPengeluaran,
+        tanggal: pengeluaranOperasional.tanggal,
+        kategori: pengeluaranOperasional.kategori,
+        deskripsi: pengeluaranOperasional.deskripsi,
+        nominal: pengeluaranOperasional.nominal,
+      })
+      .from(pengeluaranOperasional)
+      .where(syaratOperasional(filter))
+      .orderBy(asc(pengeluaranOperasional.tanggal), asc(pengeluaranOperasional.idPengeluaran)),
+  ]);
+  return { pemasukan, belanjaBahan, operasional };
 }

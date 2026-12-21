@@ -256,3 +256,15 @@ export const skemaFilterRentang = z
 // [AI] prompt: "Buat halaman /admin/laporan/penjualan dengan filter rentang tanggal ambil atau kirim, yang memakai query agregat COUNT, SUM, dan GROUP BY untuk jumlah pesanan, jumlah kue per rasa, dan nilai penjualan."
 //   Tugas 9 · Willy
 export type FilterRentang = z.infer<typeof skemaFilterRentang>;
+
+// [AI] prompt: "Buat halaman /admin/laporan/laba-bersih dengan filter bulan yang menghitung laba bersih sesuai AB-12, yaitu pembayaran diterima dikurangi pembelian bahan yang diterima dan pengeluaran operasional, masing-masing bisa ditelusuri ke daftar transaksinya."
+//   Tugas 9 · Willy
+// Filter bulan laporan laba bersih (?bulan=2026-10). Tahun diawali 1–9 karena PostgreSQL menolak tahun 0000.
+// Dipakai halaman /admin/laporan/laba-bersih dan ekspor CSV-nya.
+export const skemaFilterBulan = z.object({
+  bulan: z
+    .string()
+    .trim()
+    .min(1, { error: 'Bulan wajib diisi.', abort: true })
+    .regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, { error: 'Format bulan harus YYYY-MM, misalnya 2026-10.' }),
+});
