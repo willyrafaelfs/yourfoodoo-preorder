@@ -177,3 +177,21 @@ export async function ambilKuotaById(idKuota: number) {
     terisi: Number(baris.terisi),
   };
 }
+
+// [AI] prompt: "Ganti placeholder halaman utama dengan katalog kue aktif dari basis data beserta foto, harga, dan berat sesuai wireframe W-01, serta keranjang di browser yang menyimpan id kue dan jumlah."
+//   Tugas 9 · Jiyad
+// Katalog publik: hanya kue aktif, dan hanya kolom yang aman ditampilkan ke pengunjung.
+export async function ambilKatalogKue() {
+  return db
+    .select({
+      idKue: kue.idKue,
+      namaKue: kue.namaKue,
+      deskripsi: kue.deskripsi,
+      beratGram: kue.beratGram,
+      harga: kue.harga,
+      foto: kue.foto,
+    })
+    .from(kue)
+    .where(eq(kue.statusAktif, true))
+    .orderBy(asc(kue.namaKue));
+}
