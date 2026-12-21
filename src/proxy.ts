@@ -20,14 +20,23 @@ export function proxy(request: NextRequest) {
   // rusak (misalnya form dikirim setelah cookie habis 8 jam). Jadi POST diteruskan, dan wajibPeran() di dalam
   // aksi yang mengarahkan ke /masuk.
   if (request.method !== 'POST' && !request.cookies.has(NAMA_COOKIE_SESI)) {
-    return NextResponse.redirect(new URL('/masuk', request.url));
+    // [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+    //   Tugas 9 · Willy
+    // Halaman yang tadi dibuka dibawa sebagai ?lanjut=, agar setelah login pelanggan kembali ke sana
+    // (misalnya /checkout), bukan ke katalog.
+    const urlMasuk = new URL('/masuk', request.url);
+    urlMasuk.searchParams.set('lanjut', request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.redirect(urlMasuk);
   }
   return NextResponse.next();
 }
 
 // [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran."
 //   Tugas 8 · Willy
-// Hanya area admin dan dapur; katalog, /masuk, dan file statis tidak lewat proxy. ":path*" mencakup juga "/admin" sendiri.
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+// Area admin, dapur, dan halaman pelanggan yang butuh login. Katalog (/), /masuk, dan file statis tidak lewat
+// proxy, jadi tetap bisa dibuka tanpa login. ":path*" mencakup juga "/admin" sendiri.
 export const config = {
-  matcher: ['/admin/:path*', '/dapur/:path*'],
+  matcher: ['/admin/:path*', '/dapur/:path*', '/checkout/:path*', '/pesanan/:path*', '/profil/:path*'],
 };

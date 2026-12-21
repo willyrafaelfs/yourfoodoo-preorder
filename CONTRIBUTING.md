@@ -56,7 +56,7 @@ Boleh membaca tabel mana pun. Menulis ke tabel milik anggota lain hanya lewat fu
 | Ubah stok bahan (`bahan_baku.stok_saat_ini`) | `ubahStokBahan(tx, idBahan, selisih)` | Gerry |
 | Catat mutasi stok (`riwayat_stok`), memanggil `ubahStokBahan()` | `catatMutasiStok(tx, idBahan, jumlah, jenis, sumber)` dengan `sumber = { dicatatOleh, idPesanan?, idPembelian?, keterangan? }` | Adelio |
 | Kebutuhan bahan dari pesanan | `ambilKebutuhanBahan(tanggalMulai)` | Jiyad |
-| Sesi dan peran | `wajibPeran(...peran)`, `wajibPeranApi(...peran)`, `ambilPenggunaMasuk()` (lihat bagian berikut) | Willy |
+| Sesi dan peran | `wajibPeran(...peran)`, `wajibPeranApi(...peran)`, `wajibPelangganLengkap(lanjut)`, `ambilPenggunaMasuk()` (lihat bagian berikut) | Willy |
 
 <!-- [AI] prompt: "Tulis AGENTS.md, docs/POLA-CRUD.md, dan README.md yang menjadi aturan bersama agar keempat modul dibangun dengan pola, tampilan, dan konvensi yang sama." -->
 `tx` adalah objek transaksi Drizzle (tipe `Transaksi` dari `@/lib/db`), sehingga perubahan stok ikut
@@ -104,6 +104,27 @@ export async function GET() {
   return Response.json({ dibukaOleh: hasil.nama });
 }
 ```
+
+<!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
+     Tugas 9 · Willy -->
+Halaman dan aksi pelanggan (Tugas 9). Pelanggan masuk dengan Google; akunnya dibuat otomatis tanpa nomor
+WhatsApp dan alamat, jadi pilih penjaga sesuai kebutuhan halaman:
+
+```tsx
+import { wajibPeran, wajibPelangganLengkap } from '@/lib/auth';
+
+// Cukup login sebagai pelanggan, misalnya /pesanan
+const pelanggan = await wajibPeran('pelanggan');
+
+// Butuh no_hp dan alamat, misalnya /checkout dan kirim bukti bayar.
+// Tanpa sesi → /masuk?lanjut=/checkout; bukan pelanggan → /tidak-berhak;
+// profil belum lengkap → /profil?lanjut=/checkout (setelah disimpan kembali ke /checkout).
+const pemesan = await wajibPelangganLengkap('/checkout');
+```
+
+Di Server Action, panggil fungsi yang sama di baris paling atas. Untuk id pelanggan pada pesanan, pakai
+`pemesan.idPengguna` dari hasil fungsi ini, bukan dari form. Saat menangkap galat di Route Handler, catat
+detailnya dengan `catatGalat('konteks', e)` dari `@/lib/log` dan kembalikan pesan umum ke pengguna.
 
 Cara menguji: buka URL-nya tanpa login (harus ke `/masuk`), lalu dengan peran yang salah (harus ke `/tidak-berhak`).
 

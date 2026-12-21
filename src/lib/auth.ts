@@ -1,6 +1,7 @@
 // [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
 //   Tugas 8 · Willy
-// Login email + password dengan session di server (tabel `sesi`), dipakai semua modul.
+// Session di server (tabel `sesi`) untuk semua peran: admin/staf masuk dengan email + password,
+// pelanggan dengan Google (src/app/api/auth/google). Keduanya berakhir di buatSesi() yang sama.
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
@@ -43,9 +44,20 @@ export function ambilBerandaPeran(peran: Peran): string {
   return '/';
 }
 
+// [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
+//   Tugas 9 · Willy
+// Tujuan setelah login (?lanjut=...) datang dari URL, jadi bisa diisi orang lain. Hanya path di situs ini
+// yang diterima. "//contoh.com" dan "/\contoh.com" ditolak karena browser membacanya sebagai alamat situs lain
+// (open redirect: korban mengira membuka Yourfoodoo, lalu dibawa ke situs palsu).
+export function ambilLanjutAman(lanjut: string | null | undefined): string {
+  if (!lanjut || !lanjut.startsWith('/') || lanjut.startsWith('//') || lanjut.startsWith('/\\')) return '/';
+  return lanjut;
+}
+
 // [AI] prompt: "Buat halaman /masuk dan Server Action masuk yang memeriksa email dan password dengan bcrypt, membuat sesi di tabel sesi dengan token acak di cookie HttpOnly berumur 8 jam, serta aksi keluar yang menghapus sesi dan cookie."
 //   Tugas 8 · Willy
-// Dipanggil setelah password terbukti benar. Hanya boleh dari Server Action, karena menulis cookie.
+// Dipanggil setelah login berhasil (password benar, atau Google sudah memastikan pemilik akun).
+// Hanya boleh dari Server Action atau Route Handler, karena menulis cookie.
 export async function buatSesi(idPengguna: number): Promise<void> {
   const token = randomBytes(32).toString('base64url');
 
@@ -151,5 +163,38 @@ export async function wajibPeranApi(...peran: Peran[]): Promise<PenggunaMasuk | 
   if (!peran.includes(penggunaMasuk.peran)) {
     return Response.json({ galat: 'Anda tidak berhak mengakses data ini.' }, { status: 403 });
   }
+  return penggunaMasuk;
+}
+
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+// Profil pelanggan dianggap lengkap bila no_hp dan alamat terisi: keduanya dibutuhkan untuk konfirmasi lewat
+// WhatsApp dan mengantar pesanan. Dipakai login Google (ke /profil atau tidak) dan wajibPelangganLengkap().
+export function cekProfilLengkap(noHp: string | null, alamat: string | null): boolean {
+  return Boolean(noHp?.trim() && alamat?.trim());
+}
+
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+/** Untuk halaman dan aksi pelanggan yang butuh profil lengkap (checkout, kirim bukti).
+ *  Tanpa sesi → redirect('/masuk?lanjut=<path>'); bukan pelanggan → '/tidak-berhak';
+ *  no_hp atau alamat kosong → redirect('/profil?lanjut=<path>'). */
+// Sama seperti wajibPeran(): panggil di baris paling atas, di luar try/catch.
+// `lanjut` adalah path halaman pemanggil (misalnya '/checkout'), agar pelanggan dikembalikan ke sana.
+export async function wajibPelangganLengkap(lanjut: string): Promise<PenggunaMasuk> {
+  const tujuan = encodeURIComponent(ambilLanjutAman(lanjut));
+  const penggunaMasuk = await ambilPenggunaMasuk();
+  if (!penggunaMasuk) redirect(`/masuk?lanjut=${tujuan}`);
+  if (penggunaMasuk.peran !== 'pelanggan') redirect('/tidak-berhak');
+
+  // Dibaca dari basis data setiap kali (bukan disimpan di sesi), jadi profil yang baru diisi langsung berlaku.
+  // Setara SQL: SELECT no_hp, alamat FROM pengguna WHERE id_pengguna = $1;
+  const [profil] = await db
+    .select({ noHp: pengguna.noHp, alamat: pengguna.alamat })
+    .from(pengguna)
+    .where(eq(pengguna.idPengguna, penggunaMasuk.idPengguna))
+    .limit(1);
+  if (!profil || !cekProfilLengkap(profil.noHp, profil.alamat)) redirect(`/profil?lanjut=${tujuan}`);
+
   return penggunaMasuk;
 }
