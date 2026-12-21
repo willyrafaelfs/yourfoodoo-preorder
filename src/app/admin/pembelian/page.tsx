@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import { PlusIcon } from 'lucide-react';
+import { PlusIcon, ShoppingBasketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pilihan } from '@/components/umum/pilihan';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { PesanHalaman } from '@/components/umum/pesan-halaman';
-import { TabelPembelian } from '@/modul/inventori-pembelian/komponen/tabel-pembelian';
+import { TabelPembelianAktif } from '@/modul/inventori-pembelian/komponen/tabel-pembelian-aktif';
 import {
   ambilDaftarPembelian,
   tentukanFilterPembelian,
@@ -35,12 +35,22 @@ export default async function HalamanDaftarPembelian({
         judul="Pembelian bahan"
         deskripsi="Daftar purchase order dan pembelian bahan baku."
         aksi={
-          <Button asChild>
-            <Link href="/admin/pembelian/baru">
-              <PlusIcon />
-              Buat PO
-            </Link>
-          </Button>
+          // [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+          //   Tugas 9 · Gerry
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link href="/admin/pembelian/baru?jenis=eceran">
+                <ShoppingBasketIcon />
+                Catat eceran
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/pembelian/baru">
+                <PlusIcon />
+                Buat PO
+              </Link>
+            </Button>
+          </div>
         }
       />
       <PesanHalaman pesan={pesan} />
@@ -73,7 +83,7 @@ export default async function HalamanDaftarPembelian({
           </Button>
         )}
       </form>
-      <TabelPembelian daftar={daftar} />
+      <TabelPembelianAktif daftar={daftar} />
     </>
   );
 }

@@ -21,8 +21,10 @@ import {
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { buatNomorPoBerikutnya, simpanDenganNomorPo } from './nomor';
 import {
+  type DataFormEceran,
   type DataFormPo,
   skemaBahan,
+  skemaFormEceran,
   skemaFormPo,
   skemaSupplier,
   skemaTerimaPo,
@@ -500,6 +502,33 @@ async function validasiFormPoServer(
     }
   }
 
+  // [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+  //   Tugas 9 · Gerry
+  await periksaSupplierDanBahanDiDb(mentah, galat, koneksi, poLama);
+
+  if (Object.keys(galat).length > 0 || !hasil.success) {
+    return {
+      galat,
+      pesan: 'Periksa kembali isian form PO yang ditandai.',
+    };
+  }
+
+  return { data: hasil.data };
+}
+
+// [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
+//   Tugas 8 · Gerry
+// [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+//   Tugas 9 · Gerry
+// Bagian validasi PO yang membaca basis data, dipisah dari validasiFormPoServer agar dipakai juga oleh
+// belanja eceran: supplier ada dan aktif, bahan ada dan aktif, dan satu bahan tidak dipilih dua kali.
+// Galat ditambahkan ke objek `galat` milik pemanggil.
+async function periksaSupplierDanBahanDiDb(
+  mentah: { idSupplier: string; items: InputBarisPoMentah[] },
+  galat: Record<string, string[]>,
+  koneksi: typeof db | Transaksi = db,
+  poLama: { idSupplier: number | null; idBahan: number[] } = { idSupplier: null, idBahan: [] },
+): Promise<void> {
   // Periksa keberadaan & status aktif supplier di basis data
   const idSup = ubahKeId(mentah.idSupplier);
   if (idSup !== null) {
@@ -567,15 +596,6 @@ async function validasiFormPoServer(
       ];
     }
   }
-
-  if (Object.keys(galat).length > 0 || !hasil.success) {
-    return {
-      galat,
-      pesan: 'Periksa kembali isian form PO yang ditandai.',
-    };
-  }
-
-  return { data: hasil.data };
 }
 
 // [AI] prompt: "Buat halaman /admin/pembelian/baru dengan form PO berbaris bahan dinamis dan Server Action tambahPO yang memvalidasi di server lalu menyimpan header dan detail dalam satu transaksi."
@@ -933,4 +953,126 @@ export async function terimaPO(
     berhasil: true,
     pesan: 'Penerimaan PO berhasil dikonfirmasi dan stok bahan telah bertambah.',
   };
+}
+
+// ============================================================================
+// Tugas 9 — Belanja eceran (W-14 tab Catat eceran)
+// ============================================================================
+
+// [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+//   Tugas 9 · Gerry
+// Validasi server lengkap untuk eceran: struktur Zod + pemeriksaan basis data yang sama dengan PO.
+async function validasiFormEceranServer(
+  mentah: InputFormPoMentah & { ongkos: string },
+): Promise<{ data?: DataFormEceran; galat?: Record<string, string[]>; pesan?: string }> {
+  const galat: Record<string, string[]> = {};
+  const hasil = skemaFormEceran.safeParse(mentah);
+
+  if (!hasil.success) {
+    for (const issue of hasil.error.issues) {
+      const kunci = issue.path.join('.');
+      if (kunci) {
+        galat[kunci] = galat[kunci] ?? [];
+        galat[kunci].push(issue.message);
+      }
+    }
+  }
+
+  await periksaSupplierDanBahanDiDb(mentah, galat);
+  if (galat.idSupplier) {
+    galat.idSupplier = ['Pilih supplier atau toko eceran yang masih aktif.'];
+  }
+
+  if (Object.keys(galat).length > 0 || !hasil.success) {
+    return { galat, pesan: 'Periksa kembali isian belanja eceran yang ditandai.' };
+  }
+  return { data: hasil.data };
+}
+
+// [AI] prompt: "Aktifkan tab Catat eceran di /admin/pembelian dengan form supplier atau toko eceran, tanggal, dan baris bahan yang disimpan sebagai pembelian jenis eceran berstatus diterima dengan nomor EC-yymm-nnn, lalu dalam satu transaksi menambah stok lewat catatMutasiStok dan memperbarui harga terakhir bahan."
+//   Tugas 9 · Gerry
+// Belanja eceran langsung diterima (ck_eceran_langsung), jadi dalam SATU transaksi:
+// 1) header pembelian jenis eceran berstatus diterima, tanggal diterima = tanggal belanja, tanpa cara terima;
+// 2) detail dengan qty_diterima = qty yang dibeli;
+// 3) stok bertambah lewat catatMutasiStok (menulis riwayat_stok masuk_pembelian);
+// 4) harga_satuan_terakhir bahan diperbarui.
+// Bila satu langkah gagal, semuanya dibatalkan sehingga stok tidak pernah bertambah tanpa catatan pembeliannya.
+export async function catatEceran(input: unknown): Promise<HasilAksi> {
+  const admin = await wajibPeran('admin');
+  const dataInput =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
+  const mentah = {
+    ...normalisasiInputFormPo(input),
+    ongkos: typeof dataInput.ongkos === 'string' ? dataInput.ongkos : '',
+  };
+
+  const valid = await validasiFormEceranServer(mentah);
+  if (!valid.data) {
+    return { berhasil: false, pesan: valid.pesan, galat: valid.galat };
+  }
+  // Batas tanggal sama dengan PO: paling lama 30 hari ke belakang.
+  if (!tanggalPoBolehDipakai(valid.data.tanggal)) {
+    return {
+      berhasil: false,
+      pesan: 'Tanggal belanja paling lama 30 hari ke belakang.',
+      galat: { tanggal: ['Tanggal belanja paling lama 30 hari ke belakang.'] },
+    };
+  }
+
+  let nomorBaru = '';
+  try {
+    const data = valid.data;
+    const subtotal = data.items.reduce((total, item) => total + item.qtyDipesan * item.hargaSatuan, 0);
+    const totalBiaya = (subtotal + data.ongkos).toFixed(2);
+
+    nomorBaru = await simpanDenganNomorPo(async () =>
+      db.transaction(async (tx) => {
+        const nomor = await buatNomorPoBerikutnya(tx, data.tanggal, 'EC');
+        const [eceran] = await tx
+          .insert(pembelianBahan)
+          .values({
+            nomor,
+            jenis: 'eceran',
+            idSupplier: data.idSupplier,
+            dicatatOleh: admin.idPengguna,
+            tanggal: data.tanggal,
+            caraTerima: null,
+            status: 'diterima',
+            tanggalDiterima: data.tanggal,
+            ongkirSupplier: data.ongkos.toFixed(2),
+            totalBiaya,
+            catatan: data.catatan,
+          })
+          .returning({ idPembelian: pembelianBahan.idPembelian });
+
+        for (const item of data.items) {
+          const qtyStr = item.qtyDipesan.toFixed(3);
+          const hargaStr = item.hargaSatuan.toFixed(2);
+          await tx.insert(detailPembelian).values({
+            idPembelian: eceran.idPembelian,
+            idBahan: item.idBahan,
+            qtyDipesan: qtyStr,
+            qtyDiterima: qtyStr,
+            hargaSatuan: hargaStr,
+          });
+          await catatMutasiStok(tx, item.idBahan, qtyStr, 'masuk_pembelian', {
+            dicatatOleh: admin.idPengguna,
+            idPembelian: eceran.idPembelian,
+          });
+          await tx
+            .update(bahanBaku)
+            .set({ hargaSatuanTerakhir: hargaStr })
+            .where(eq(bahanBaku.idBahan, item.idBahan));
+        }
+        return nomor;
+      }),
+    );
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e, PESAN_CONSTRAINT_PO) };
+  }
+
+  revalidatePath('/admin/bahan');
+  revalidatePath('/admin/pembelian');
+  revalidatePath('/dapur/stok');
+  redirect(`/admin/pembelian/${nomorBaru}?pesan=ditambah`);
 }

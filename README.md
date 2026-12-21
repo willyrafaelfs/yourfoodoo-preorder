@@ -96,72 +96,126 @@ Setiap anggota membangun satu fitur kelola data (daftar, tambah, ubah, hapus) di
 
 Cara memakai `wajibPeran()` di halaman, Server Action, dan Route Handler ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 
+<!-- [AI] prompt: "Perbarui bagian menjalankan secara lokal di README menjadi langkah dari nol untuk Windows yang bisa diikuti orang lain apa adanya, berisi prasyarat dan versinya, clone, npm install, membuat basis data dengan skrip persiapan, mengisi .env.local, menjalankan aplikasi, akun uji per role, dan masalah umum beserta solusinya."
+     Tugas 9 · Gerry -->
 ## Menjalankan secara lokal
 
-Prasyarat: **Node.js 24 LTS** (lihat `.nvmrc`), **PostgreSQL 18** di laptop (atau branch Neon dev), dan **Git**.
+Langkah di bawah untuk **Windows** dan ditulis untuk **PowerShell** (Start → ketik `PowerShell`).
+Semua langkah sudah dicoba dari nol pada Windows 11 dengan PostgreSQL 18.6 dan Git 2.47.
 
-1. Clone repo dan pasang dependensi:
+### 1. Prasyarat
 
-   ```bash
-   git clone git@github.com:willyrafaelfs/yourfoodoo-preorder.git
-   cd yourfoodoo-preorder
-   npm install
-   ```
+| Perangkat | Versi | Unduh | Cek di PowerShell |
+| --- | --- | --- | --- |
+| Node.js (sudah termasuk npm) | 24 LTS atau lebih baru (lihat `.nvmrc`) | <https://nodejs.org> | `node -v` |
+| PostgreSQL | 18 | <https://www.postgresql.org/download/windows/> | `psql --version` |
+| Git | versi terbaru | <https://git-scm.com/download/win> | `git --version` |
 
-2. Buat database `yourfoodoo_dev`, lalu jalankan skrip **berurutan** `00` sampai `04`, kemudian `06`
-   (pakai psql seperti di bawah, atau Query Tool pgAdmin dengan urutan yang sama):
+Saat memasang PostgreSQL, **catat password user `postgres`** yang kamu buat dan biarkan port `5432`.
 
-   ```bash
-   psql -U postgres -c "CREATE DATABASE yourfoodoo_dev"
-   psql -U postgres -d yourfoodoo_dev -f db/sql/00_reset.sql
-   psql -U postgres -d yourfoodoo_dev -f db/sql/01_akun_laporan.sql
-   psql -U postgres -d yourfoodoo_dev -f db/sql/02_inventori_pembelian.sql
-   psql -U postgres -d yourfoodoo_dev -f db/sql/03_katalog_pesanan.sql
-   psql -U postgres -d yourfoodoo_dev -f db/sql/04_pembayaran_produksi.sql
-   psql -U postgres -d yourfoodoo_dev -f db/sql/06_sesi.sql
-   ```
+**Menambahkan `psql` ke PATH.** Penginstal PostgreSQL tidak menambahkan `psql` ke PATH, sehingga perintah
+`psql` dan `createdb` belum dikenali. Jalankan baris ini di jendela PowerShell yang akan dipakai
+(berlaku sampai jendela itu ditutup, jadi ulangi setiap membuka PowerShell baru):
 
-   <!-- [AI] prompt: "Perbarui README dengan Modul Tahap 2, pembagian pekerjaan kelompok, langkah menjalankan 06_sesi.sql dan 07_foto_kue.sql, serta akun uji per role, hapus ambilPenggunaSementara bila sudah tidak dipakai, lalu jalankan lint dan build dan buat template uji kosong." · Tugas 8 · Willy -->
-   Skrip Tugas 8 aman dijalankan ulang dan tidak menghapus data. Bila basis datamu sudah ada dari Tugas 7,
-   cukup jalankan skrip ini, **jangan** ulangi `00_reset.sql` karena menghapus semua tabel:
+```powershell
+$env:Path += ";C:\Program Files\PostgreSQL\18\bin"
+psql --version
+```
 
-   | Skrip | Isi | Pemilik |
-   | --- | --- | --- |
-   | `06_sesi.sql` | tabel `sesi` untuk login | Willy |
-   | `07_foto_kue.sql` | kolom foto di tabel `kue` | Jiyad |
+Agar permanen: Start → ketik **Edit environment variables for your account** → pilih `Path` → **Edit** →
+**New** → isi `C:\Program Files\PostgreSQL\18\bin` → **OK**, lalu tutup dan buka lagi PowerShell.
 
-   `05_uji_integritas.sql` opsional, untuk menguji constraint.
+### 2. Ambil kode dan pasang dependensi
 
-3. Salin contoh konfigurasi lalu isi `DATABASE_URL` dengan password PostgreSQL-mu sendiri.
-   File `.env.local` tidak pernah di-commit.
+```powershell
+git clone https://github.com/willyrafaelfs/yourfoodoo-preorder.git
+cd yourfoodoo-preorder
+git switch dev
+npm install
+```
 
-   ```bash
-   cp .env.example .env.local
-   # DATABASE_URL=postgresql://postgres:PASSWORD@localhost:5432/yourfoodoo_dev
-   ```
+Versi terbaru selama pengerjaan ada di branch `dev` (`main` hanya berisi rilis).
+Peringatan `npm warn install-scripts ... esbuild` dan `moderate severity vulnerabilities` saat `npm install`
+boleh diabaikan; jangan jalankan `npm audit fix --force`.
 
-4. Jalankan aplikasi:
+### 3. Buat basis data dengan skrip persiapan
 
-   ```bash
-   npm run dev
-   ```
+```powershell
+createdb -U postgres yourfoodoo_dev
+psql -U postgres -d yourfoodoo_dev -f db/siapkan-basis-data.sql
+```
 
-5. Buka <http://localhost:3000/masuk> dan masuk sebagai admin (lihat [Akun uji](#akun-uji)). Di Dashboard, kartu
-   **Cek koneksi basis data** harus menampilkan jumlah baris ke-13 tabel Tugas 6
-   (misalnya pengguna 9, kue 5, bahan_baku 14, riwayat_stok 95). Bila muncul
-   "Basis data tidak dapat dihubungi", periksa PostgreSQL dan `DATABASE_URL`.
+Setiap perintah meminta `Password for user postgres:`; ketik password dari langkah 1 (huruf tidak tampil saat
+diketik), lalu Enter. Skrip `db/siapkan-basis-data.sql` menjalankan berurutan:
 
-<!-- [AI] prompt: "Perbarui README dengan Modul Tahap 2, pembagian pekerjaan kelompok, langkah menjalankan 06_sesi.sql dan 07_foto_kue.sql, serta akun uji per role, hapus ambilPenggunaSementara bila sudah tidak dipakai, lalu jalankan lint dan build dan buat template uji kosong." · Tugas 8 · Willy -->
+| Skrip | Isi |
+| --- | --- |
+| `00_reset.sql` | menghapus semua tabel (pesan `NOTICE ... does not exist, skipping` pada basis data baru itu normal) |
+| `01` sampai `04` | tabel dan data awal Tugas 6 per modul |
+| `06_sesi.sql` | tabel `sesi` untuk login |
+| `07_foto_kue.sql` | kolom foto di tabel `kue` |
+| `08_kuota_desember.sql` | kuota 15 pesanan per hari untuk 22 Desember 2026 sampai 10 Januari 2027 |
+
+Berhasil bila baris terakhir berbunyi `== Selesai: basis data siap dipakai ==`. Skrip berhenti pada galat
+pertama. Karena `00_reset.sql` menghapus semua tabel, menjalankan skrip ini lagi akan mengembalikan isi basis
+data ke data awal. Bila basis data lamamu ingin disimpan, jalankan hanya skrip yang belum pernah dijalankan,
+misalnya `psql -U postgres -d yourfoodoo_dev -f db/sql/08_kuota_desember.sql` (`06`, `07`, dan `08` aman
+dijalankan ulang). `db/sql/05_uji_integritas.sql` tidak ikut karena berisi uji constraint yang sengaja gagal
+dan menambah pesanan uji.
+
+### 4. Isi `.env.local`
+
+```powershell
+Copy-Item .env.example .env.local
+notepad .env.local
+```
+
+Ubah baris `DATABASE_URL` menjadi (ganti `PASSWORD_POSTGRES` dengan password dari langkah 1), lalu simpan:
+
+```
+DATABASE_URL=postgresql://postgres:PASSWORD_POSTGRES@localhost:5432/yourfoodoo_dev
+```
+
+Bila password mengandung karakter `@ # / : % ?`, tulis dalam kode URL: `@` → `%40`, `#` → `%23`,
+`/` → `%2F`, `:` → `%3A`, `%` → `%25`, `?` → `%3F`. Baris lain boleh dibiarkan kosong untuk mencoba admin
+dan dapur: `AUTH_SECRET`, `AUTH_GOOGLE_ID`, dan `AUTH_GOOGLE_SECRET` untuk login Google pelanggan, sedangkan
+`NOMOR_WA_TOKO` dan `REKENING_TOKO` untuk halaman tagihan pelanggan. File `.env.local` tidak pernah di-commit.
+
+### 5. Jalankan aplikasi
+
+```powershell
+npm run dev
+```
+
+Tunggu sampai muncul `✓ Ready`, lalu buka <http://localhost:3000/masuk>. Hentikan aplikasi dengan `Ctrl+C`.
+
+### 6. Periksa hasilnya
+
+Masuk sebagai admin (lihat [Akun uji](#akun-uji)). Di Dashboard, kartu **Cek koneksi basis data** harus
+menampilkan jumlah baris ke-13 tabel, antara lain pengguna 9, kue 5, bahan_baku 14, kuota_harian 29, dan
+riwayat_stok 95.
+
 ### Akun uji
 
 | Role | Email | Halaman setelah masuk | Hak akses |
 | --- | --- | --- | --- |
 | Admin | `tian.sakara@yourfoodoo.id` | `/admin` | semua halaman `/admin`, melihat `/dapur` |
 | Staf dapur | `dewi.dapur@yourfoodoo.id`, `rahma.dapur@yourfoodoo.id` | `/dapur` | `/dapur`; membuka `/admin` diarahkan ke `/tidak-berhak` |
-| Pelanggan | login Google | menyusul di Tugas 9 | belum bisa masuk |
+| Pelanggan | akun Google yang terdaftar sebagai *test user* di Google Cloud Console | `/` | halaman pelanggan; akun pelanggan dibuat otomatis saat pertama login |
 
-Password pengembangan untuk admin dan staf tertulis di komentar data awal `db/sql/01_akun_laporan.sql`.
-Password itu hanya untuk basis data lokal dan wajib diganti sebelum produksi.
+Password akun admin dan staf **tidak disimpan di repo**; password itu ada di berkas akun uji yang dikumpulkan
+terpisah. Login pelanggan membutuhkan `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local` dan aktif
+setelah fitur login Google (Putaran 2) masuk ke `dev`.
+
+### Masalah umum
+
+| Gejala | Penyebab | Solusi |
+| --- | --- | --- |
+| `⚠ Port 3000 is in use by process 1234, using available port 3001 instead.` | `npm run dev` lama atau aplikasi lain masih memakai port 3000 | Hentikan proses lama: `netstat -ano \| findstr :3000` untuk melihat PID (angka terakhir), lalu `taskkill /PID 1234 /T /F`, lalu `npm run dev` lagi. Login Google hanya bekerja di port 3000. |
+| `psql : The term 'psql' is not recognized ...` (juga untuk `createdb`) | folder `bin` PostgreSQL belum ada di PATH | Jalankan `$env:Path += ";C:\Program Files\PostgreSQL\18\bin"` atau tambahkan secara permanen (langkah 1). |
+| `FATAL: password authentication failed for user "postgres"` saat `createdb` atau `psql` | password yang diketik salah | Ketik password user `postgres` yang dibuat saat memasang PostgreSQL. |
+| Halaman masuk menampilkan **Terjadi kesalahan pada server. Silakan coba lagi.** | `DATABASE_URL` keliru; penyebab pastinya tertulis di terminal `npm run dev`: `password authentication failed` (password salah), `database "..." does not exist` (nama basis data salah), atau `ECONNREFUSED` (port salah atau PostgreSQL tidak berjalan) | Perbaiki `DATABASE_URL` di `.env.local` (perhatikan kode URL untuk karakter khusus), lalu hentikan dengan `Ctrl+C` dan jalankan lagi `npm run dev`. |
+| Tombol Google menampilkan **Login Google belum bisa dipakai** dan terminal mencatat `AUTH_GOOGLE_ID atau AUTH_GOOGLE_SECRET belum diisi di .env.local` | kredensial Google OAuth belum diisi | Isi `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local`, lalu jalankan ulang `npm run dev`. |
 
 Perintah lain: `npm run lint`, `npm run build`, `npm run db:studio` (melihat isi tabel).
 Basis data hanya diubah lewat skrip `db/sql/`; drizzle-kit hanya dipakai untuk `pull`.
