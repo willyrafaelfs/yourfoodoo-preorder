@@ -4,15 +4,17 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { wajibPeran } from '@/lib/auth';
+import { wajibPelangganLengkap, wajibPeran } from '@/lib/auth';
 import { db, type Transaksi } from '@/lib/db';
 import { GalatAplikasi, terjemahkanGalatDb } from '@/lib/db/galat';
 import { bahanBaku, pembayaran, pesanan, riwayatStok } from '@/lib/db/skema';
 import { formatAngka } from '@/lib/util/format-angka';
+import { catatGalat } from '@/lib/log';
 import { formatRupiah } from '@/lib/util/format-rupiah';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
 import { ubahStokBahan } from '@/modul/inventori-pembelian/stok';
 import { ubahStatusPesanan, type StatusPesanan } from '@/modul/katalog-pesanan/status-pesanan';
+import { ambilKontakToko } from './kontak-toko';
 import { ambilTagihanPesanan } from './queries';
 import { catatMutasiStok } from './stok';
 import {
@@ -21,6 +23,7 @@ import {
   jumlahBertanda,
   LABEL_JENIS_PEMBAYARAN,
   PESAN_PENYESUAIAN_TERKUNCI,
+  skemaKodePesanan,
   skemaPembayaran,
   skemaPenyesuaian,
   skemaUbahPenyesuaian,
@@ -28,6 +31,7 @@ import {
   ubahKeIdPembayaran,
   ubahKeIdRiwayat,
   type DataPembayaran,
+  type JenisPembayaran,
 } from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 3 sesuai panduan project: implementasikan catatMutasiStok, buat Server Action pada actions.ts, form penyesuaian stok, dan halaman /dapur/stok/penyesuaian/baru secara transaksional serta cegah stok negatif."
@@ -607,4 +611,103 @@ export async function hapusPembayaran(idPembayaran: number): Promise<HasilAksi> 
   // Tidak redirect: hasilnya ditampilkan TombolHapus lewat toast.
   revalidatePath('/admin/verifikasi');
   return { berhasil: true, pesan: 'Laporan bayar dihapus.' };
+}
+
+// [AI] prompt: "Buat halaman /pesanan/[kode] untuk pelanggan pemiliknya yang menampilkan rincian, status, tagihan, dan rekening toko, beserta tombol Kirim bukti via WA yang mencatat pembayaran menunggu verifikasi lalu membuka wa.me berisi kode pesanan dan nominal, serta tombol batalkan untuk pesanan yang belum dibayar."
+//   Tugas 9 · Adelio
+// Pelanggan menekan "Kirim bukti via WhatsApp". Bukti sendiri dikirim lewat chat WhatsApp (bukan diunggah ke aplikasi);
+// yang dicatat di sini adalah laporan bayar berstatus 'menunggu' supaya admin tahu ada yang perlu diverifikasi.
+// Mengembalikan tautan wa.me lewat state.nilai.url; browser yang membukanya di tab baru.
+export async function kirimBuktiViaWa(kodePesanan: string): Promise<HasilAksi> {
+  const pelanggan = await wajibPelangganLengkap(`/pesanan/${kodePesanan}`);
+
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.' };
+
+  const { nomorWa } = ambilKontakToko();
+  if (!nomorWa) {
+    catatGalat('kirim bukti', new Error('NOMOR_WA_TOKO belum diisi di .env.local'));
+    return { berhasil: false, pesan: 'Nomor WhatsApp toko belum diatur. Silakan hubungi admin.' };
+  }
+
+  try {
+    const laporan = await db.transaction(async (tx) => {
+      // 1. Kunci pesanan milik pelanggan ini. Dua tekan tombol bersamaan antre di sini, jadi yang kedua
+      //    sudah melihat laporan 'menunggu' milik yang pertama dan tidak membuat laporan ganda.
+      const [kunci] = await tx
+        .select({
+          idPesanan: pesanan.idPesanan,
+          statusPesanan: pesanan.statusPesanan,
+          sudahLewatBatasBayar: sql<boolean>`${pesanan.batasBayar} < now()`,
+        })
+        .from(pesanan)
+        .where(and(eq(pesanan.kodePesanan, kode.data), eq(pesanan.idPelanggan, pelanggan.idPengguna)))
+        .for('update');
+      if (!kunci) throw new GalatAplikasi('PESANAN_TIDAK_ADA', 'Pesanan tidak ditemukan.');
+
+      // 2. Sudah ada laporan 'menunggu': jangan buat baru, cukup pakai lagi untuk tautan WA.
+      const [sudahAda] = await tx
+        .select({ jenis: pembayaran.jenis, nominal: pembayaran.nominal })
+        .from(pembayaran)
+        .where(and(eq(pembayaran.idPesanan, kunci.idPesanan), eq(pembayaran.statusVerifikasi, 'menunggu')))
+        .limit(1);
+      if (sudahAda) return { jenis: sudahAda.jenis as JenisPembayaran, nominal: Math.round(Number(sudahAda.nominal)) };
+
+      // 3. Belum ada: hitung ulang tagihan SETELAH pesanan dikunci, lalu simpan laporan baru.
+      if (kunci.statusPesanan === 'menunggu_pembayaran' && kunci.sudahLewatBatasBayar) {
+        throw new GalatAplikasi('PESANAN_KEDALUWARSA', 'Pesanan kedaluwarsa, silakan pesan ulang.');
+      }
+      const rincian = await ambilTagihanPesanan(kode.data, tx);
+      if (!rincian?.tagihan) throw new GalatAplikasi('TIDAK_ADA_TAGIHAN', rincian?.alasan ?? 'Pesanan tidak ditemukan.');
+      const { jenis, nominal } = rincian.tagihan;
+
+      await tx.insert(pembayaran).values({ idPesanan: kunci.idPesanan, jenis, nominal: String(nominal) });
+      // Pelunasan tidak mengubah status: pesanannya sudah terkonfirmasi dan produksi tetap berjalan.
+      if (jenis !== 'pelunasan') {
+        await ubahStatusPesanan(tx, kunci.idPesanan, 'menunggu_verifikasi');
+      }
+      return { jenis, nominal };
+    });
+
+    const teks = `Halo Yourfoodoo, saya ${pelanggan.nama}. Saya sudah membayar ${LABEL_JENIS_PEMBAYARAN[laporan.jenis]} untuk pesanan ${kode.data} sebesar ${formatRupiah(laporan.nominal)}. Bukti transfer saya kirim di chat ini.`;
+    revalidatePath(`/pesanan/${kode.data}`);
+    return {
+      berhasil: true,
+      pesan: 'Laporan bayar tercatat. Kirim buktinya lewat WhatsApp.',
+      nilai: { url: `https://wa.me/${nomorWa}?text=${encodeURIComponent(teks)}` },
+    };
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+}
+
+// [AI] prompt: "Buat halaman /pesanan/[kode] untuk pelanggan pemiliknya yang menampilkan rincian, status, tagihan, dan rekening toko, beserta tombol Kirim bukti via WA yang mencatat pembayaran menunggu verifikasi lalu membuka wa.me berisi kode pesanan dan nominal, serta tombol batalkan untuk pesanan yang belum dibayar."
+//   Tugas 9 · Adelio
+// Pelanggan membatalkan pesanannya sendiri, hanya selama belum dibayar. Setelah itu pembatalan lewat admin (AB-06).
+export async function batalkanPesananSaya(kodePesanan: string): Promise<HasilAksi> {
+  const pelanggan = await wajibPeran('pelanggan');
+
+  const kode = skemaKodePesanan.safeParse(kodePesanan);
+  if (!kode.success) return { berhasil: false, pesan: 'Pesanan tidak ditemukan.' };
+
+  try {
+    await db.transaction(async (tx) => {
+      const [kunci] = await tx
+        .select({ idPesanan: pesanan.idPesanan, statusPesanan: pesanan.statusPesanan })
+        .from(pesanan)
+        .where(and(eq(pesanan.kodePesanan, kode.data), eq(pesanan.idPelanggan, pelanggan.idPengguna)))
+        .for('update');
+      if (!kunci) throw new GalatAplikasi('PESANAN_TIDAK_ADA', 'Pesanan tidak ditemukan.');
+      if (kunci.statusPesanan !== 'menunggu_pembayaran') {
+        throw new GalatAplikasi('BATAL_DITOLAK', 'Pesanan hanya bisa dibatalkan sebelum dibayar. Hubungi admin bila perlu.');
+      }
+      await ubahStatusPesanan(tx, kunci.idPesanan, 'dibatalkan', { alasanBatal: 'Dibatalkan pelanggan' });
+    });
+  } catch (e) {
+    return { berhasil: false, pesan: terjemahkanGalatDb(e) };
+  }
+
+  revalidatePath(`/pesanan/${kode.data}`);
+  revalidatePath('/pesanan');
+  return { berhasil: true, pesan: 'Pesanan dibatalkan.' };
 }

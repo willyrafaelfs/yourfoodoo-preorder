@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Transaksi } from '@/lib/db';
-import { bahanBaku, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
+import { bahanBaku, detailPesanan, kue, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
 import { NILAI_STATUS_VERIFIKASI, type JenisPembayaran, type StatusVerifikasi } from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
@@ -335,4 +335,67 @@ export async function ambilPembayaranById(idPembayaran: number) {
     .where(eq(pembayaran.idPembayaran, idPembayaran))
     .limit(1);
   return baris ?? null;
+}
+
+// [AI] prompt: "Buat halaman /pesanan/[kode] untuk pelanggan pemiliknya yang menampilkan rincian, status, tagihan, dan rekening toko, beserta tombol Kirim bukti via WA yang mencatat pembayaran menunggu verifikasi lalu membuka wa.me berisi kode pesanan dan nominal, serta tombol batalkan untuk pesanan yang belum dibayar."
+//   Tugas 9 · Adelio
+// Detail satu pesanan untuk pelanggan pemiliknya. Filter id_pelanggan ada di query ini: pesanan milik orang lain
+// tidak ditemukan sama sekali (null), sehingga halaman menjawab 404 dan keberadaan pesanan itu tidak bocor.
+export async function ambilDetailPesananPelanggan(kodePesanan: string, idPelanggan: number) {
+  // Setara SQL: SELECT ps.*, k.tanggal, ps.batas_bayar < now() FROM pesanan ps
+  //             JOIN kuota_harian k ON ps.id_kuota = k.id_kuota WHERE ps.kode_pesanan = $1 AND ps.id_pelanggan = $2;
+  const [dasar] = await db
+    .select({
+      idPesanan: pesanan.idPesanan,
+      kodePesanan: pesanan.kodePesanan,
+      tanggal: kuotaHarian.tanggal,
+      waktuPesan: pesanan.waktuPesan,
+      batasBayar: pesanan.batasBayar,
+      metodeTerima: pesanan.metodeTerima,
+      alamatKirim: pesanan.alamatKirim,
+      catatan: pesanan.catatan,
+      skemaBayar: pesanan.skemaBayar,
+      subtotal: pesanan.subtotal,
+      ongkir: pesanan.ongkir,
+      total: pesanan.total,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+      alasanBatal: pesanan.alasanBatal,
+      sudahLewatBatasBayar: sql<boolean>`${pesanan.batasBayar} < now()`,
+    })
+    .from(pesanan)
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .where(and(eq(pesanan.kodePesanan, kodePesanan), eq(pesanan.idPelanggan, idPelanggan)))
+    .limit(1);
+
+  if (!dasar) return null;
+
+  const isi = await db
+    .select({
+      namaKue: kue.namaKue,
+      qty: detailPesanan.qty,
+      hargaSatuan: detailPesanan.hargaSatuan,
+      subtotal: detailPesanan.subtotal,
+    })
+    .from(detailPesanan)
+    .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
+    .where(eq(detailPesanan.idPesanan, dasar.idPesanan))
+    .orderBy(asc(kue.namaKue));
+
+  const riwayatBayar = await db
+    .select({
+      jenis: pembayaran.jenis,
+      nominal: pembayaran.nominal,
+      waktuLapor: pembayaran.waktuLapor,
+      statusVerifikasi: pembayaran.statusVerifikasi,
+      catatan: pembayaran.catatan,
+    })
+    .from(pembayaran)
+    .where(eq(pembayaran.idPesanan, dasar.idPesanan))
+    .orderBy(desc(pembayaran.waktuLapor), desc(pembayaran.idPembayaran));
+
+  // Tagihan berikutnya dihitung oleh fungsi yang sama dengan form catat pembayaran admin, jadi angkanya selalu cocok.
+  const tagihan = await ambilTagihanPesanan(kodePesanan);
+
+  return { ...dasar, isi, riwayatBayar, tagihan };
 }
