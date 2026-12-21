@@ -1,9 +1,18 @@
 import 'server-only';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Transaksi } from '@/lib/db';
 import { bahanBaku, detailPesanan, kue, kuotaHarian, pembayaran, pengguna, pesanan, riwayatStok } from '@/lib/db/skema';
-import { NILAI_STATUS_VERIFIKASI, type JenisPembayaran, type StatusVerifikasi } from './validasi';
+import { tambahHari } from '@/modul/katalog-pesanan/validasi';
+import { hariIniWIB } from '@/lib/util/waktu-wib';
+import {
+  NILAI_STATUS_PESANAN,
+  NILAI_STATUS_VERIFIKASI,
+  tanggalFilterValid,
+  type FilterStatusPesanan,
+  type JenisPembayaran,
+  type StatusVerifikasi,
+} from './validasi';
 
 // [AI] prompt: "Lanjutkan ke LANGKAH 2 sesuai panduan AGENTS.md dan docs/POLA-CRUD.md: buat query pembaca stok bahan dan riwayat penyesuaian stok di src/modul/pembayaran-produksi/queries.ts serta halaman daftar W-21 di /dapur/stok."
 //   Tugas 7 · Adelio
@@ -395,6 +404,132 @@ export async function ambilDetailPesananPelanggan(kodePesanan: string, idPelangg
     .orderBy(desc(pembayaran.waktuLapor), desc(pembayaran.idPembayaran));
 
   // Tagihan berikutnya dihitung oleh fungsi yang sama dengan form catat pembayaran admin, jadi angkanya selalu cocok.
+  const tagihan = await ambilTagihanPesanan(kodePesanan);
+
+  return { ...dasar, isi, riwayatBayar, tagihan };
+}
+
+// [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
+//   Tugas 9 · Adelio
+// Filter daftar pesanan admin dibaca dari URL. Tanggal kosong berarti 7 hari ke depan (hari ini sampai hari ini + 6),
+// sama dengan ringkasan di dashboard, sehingga angka di dashboard cocok dengan isi daftar ini.
+export function tentukanFilterPesanan(tanggalDariUrl?: string | string[], statusDariUrl?: string | string[]) {
+  const teksTanggal = Array.isArray(tanggalDariUrl) ? tanggalDariUrl[0] : tanggalDariUrl;
+  const teksStatus = Array.isArray(statusDariUrl) ? statusDariUrl[0] : statusDariUrl;
+
+  const tanggal = teksTanggal && tanggalFilterValid(teksTanggal) ? teksTanggal : null;
+  const status: FilterStatusPesanan = NILAI_STATUS_PESANAN.find((nilai) => nilai === teksStatus) ?? 'semua';
+  const hariIni = hariIniWIB();
+
+  return {
+    tanggal, // null = rentang bawaan
+    status,
+    awal: tanggal ?? hariIni,
+    akhir: tanggal ?? tambahHari(hariIni, 6),
+  };
+}
+
+// [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
+//   Tugas 9 · Adelio
+// Daftar pesanan untuk admin, diurutkan menurut tanggal ambil/kirim. Pesanan yang belum dibayar dan sudah lewat batas
+// bayar tidak ditampilkan, karena slot kuotanya sudah dilepas (AB-02, AB-04).
+export async function ambilDaftarPesananAdmin(filter: ReturnType<typeof tentukanFilterPesanan>) {
+  // Setara SQL: SELECT ps.*, u.nama, k.tanggal, string_agg(...) FROM pesanan ps
+  //   JOIN pengguna u ... JOIN kuota_harian k ... JOIN detail_pesanan d ... JOIN kue ...
+  //   WHERE k.tanggal BETWEEN $1 AND $2 AND (ps.status_pesanan <> 'menunggu_pembayaran' OR ps.batas_bayar > now())
+  //   [AND ps.status_pesanan = $3] GROUP BY ps.id_pesanan, u.nama, k.tanggal ORDER BY k.tanggal, ps.waktu_pesan;
+  const syarat: SQL[] = [
+    sql`${kuotaHarian.tanggal} BETWEEN ${filter.awal} AND ${filter.akhir}`,
+    or(ne(pesanan.statusPesanan, 'menunggu_pembayaran'), gt(pesanan.batasBayar, sql`now()`)) as SQL,
+  ];
+  if (filter.status !== 'semua') syarat.push(eq(pesanan.statusPesanan, filter.status));
+
+  return db
+    .select({
+      kodePesanan: pesanan.kodePesanan,
+      tanggal: kuotaHarian.tanggal,
+      namaPelanggan: pengguna.nama,
+      metodeTerima: pesanan.metodeTerima,
+      total: pesanan.total,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+      isi: sql<string>`string_agg(${kue.namaKue} || ' ×' || ${detailPesanan.qty}, ', ' order by ${kue.namaKue})`,
+    })
+    .from(pesanan)
+    .innerJoin(pengguna, eq(pesanan.idPelanggan, pengguna.idPengguna))
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .innerJoin(detailPesanan, eq(detailPesanan.idPesanan, pesanan.idPesanan))
+    .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
+    .where(and(...syarat))
+    .groupBy(pesanan.idPesanan, pengguna.nama, kuotaHarian.tanggal)
+    .orderBy(asc(kuotaHarian.tanggal), asc(pesanan.waktuPesan), asc(pesanan.idPesanan));
+}
+
+// [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
+//   Tugas 9 · Adelio
+// Detail satu pesanan untuk admin: pelanggan, alamat, rincian kue, dan seluruh riwayat pembayaran (termasuk siapa
+// yang memverifikasi). Berbeda dengan ambilDetailPesananPelanggan, tidak ada filter pemilik karena ini halaman admin.
+export async function ambilDetailPesananAdmin(kodePesanan: string) {
+  const [dasar] = await db
+    .select({
+      idPesanan: pesanan.idPesanan,
+      kodePesanan: pesanan.kodePesanan,
+      tanggal: kuotaHarian.tanggal,
+      waktuPesan: pesanan.waktuPesan,
+      batasBayar: pesanan.batasBayar,
+      metodeTerima: pesanan.metodeTerima,
+      alamatKirim: pesanan.alamatKirim,
+      patokanAlamat: pesanan.patokanAlamat,
+      catatan: pesanan.catatan,
+      skemaBayar: pesanan.skemaBayar,
+      subtotal: pesanan.subtotal,
+      ongkir: pesanan.ongkir,
+      total: pesanan.total,
+      statusPesanan: pesanan.statusPesanan,
+      statusPembayaran: pesanan.statusPembayaran,
+      alasanBatal: pesanan.alasanBatal,
+      namaPelanggan: pengguna.nama,
+      noHpPelanggan: pengguna.noHp,
+      sudahLewatBatasBayar: sql<boolean>`${pesanan.batasBayar} < now()`,
+    })
+    .from(pesanan)
+    .innerJoin(pengguna, eq(pesanan.idPelanggan, pengguna.idPengguna))
+    .innerJoin(kuotaHarian, eq(pesanan.idKuota, kuotaHarian.idKuota))
+    .where(eq(pesanan.kodePesanan, kodePesanan))
+    .limit(1);
+
+  if (!dasar) return null;
+
+  const isi = await db
+    .select({
+      namaKue: kue.namaKue,
+      qty: detailPesanan.qty,
+      hargaSatuan: detailPesanan.hargaSatuan,
+      subtotal: detailPesanan.subtotal,
+    })
+    .from(detailPesanan)
+    .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
+    .where(eq(detailPesanan.idPesanan, dasar.idPesanan))
+    .orderBy(asc(kue.namaKue));
+
+  // Alias karena tabel pengguna dipakai dua kali pada query yang sama bila pemverifikasi diikutkan.
+  const pemverifikasi = alias(pengguna, 'pemverifikasi');
+  const riwayatBayar = await db
+    .select({
+      idPembayaran: pembayaran.idPembayaran,
+      jenis: pembayaran.jenis,
+      nominal: pembayaran.nominal,
+      waktuLapor: pembayaran.waktuLapor,
+      statusVerifikasi: pembayaran.statusVerifikasi,
+      waktuVerifikasi: pembayaran.waktuVerifikasi,
+      catatan: pembayaran.catatan,
+      namaPemverifikasi: pemverifikasi.nama,
+    })
+    .from(pembayaran)
+    .leftJoin(pemverifikasi, eq(pembayaran.diverifikasiOleh, pemverifikasi.idPengguna))
+    .where(eq(pembayaran.idPesanan, dasar.idPesanan))
+    .orderBy(desc(pembayaran.waktuLapor), desc(pembayaran.idPembayaran));
+
   const tagihan = await ambilTagihanPesanan(kodePesanan);
 
   return { ...dasar, isi, riwayatBayar, tagihan };
