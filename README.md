@@ -220,6 +220,15 @@ setelah fitur login Google (Putaran 2) masuk ke `dev`.
 Perintah lain: `npm run lint`, `npm run build`, `npm run db:studio` (melihat isi tabel).
 Basis data hanya diubah lewat skrip `db/sql/`; drizzle-kit hanya dipakai untuk `pull`.
 
+<!-- [AI] prompt: "Perbaiki BUG-30: CSV laporan terbuka dalam satu kolom di Excel berpemisah daftar koma. Temukan penyebabnya di kode, jelaskan dalam bahasa sederhana, buat perubahan sekecil mungkin yang memperbaikinya, lalu jalankan ulang kasus uji terkait sampai PASS."
+     Tugas 10 · Willy -->
+### Membuka CSV laporan di Excel
+
+Berkas CSV dari tombol **Unduh CSV** (laporan penjualan dan laba bersih) memakai pemisah titik koma (`;`), sesuai Excel
+berwilayah Indonesia. Bila diklik dua kali dan seluruh isi menumpuk di satu kolom (Excel berwilayah en-US memakai koma),
+buka lewat **Data → From Text/CSV**, pilih pemisah **Semicolon**, lalu **Load**. Google Sheets membaca berkas ini
+lewat **File → Import** dengan pemisah *Custom* `;`.
+
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
 ## Login Google pelanggan
