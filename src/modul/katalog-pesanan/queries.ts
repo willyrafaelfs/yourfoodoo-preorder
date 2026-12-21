@@ -1,7 +1,8 @@
 import { and, asc, between, count, eq, gt, ne, or, sql } from 'drizzle-orm';
-import { db } from '@/lib/db';
+import { db, type Transaksi } from '@/lib/db';
 import { bahanBaku, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
 import { bulanIniWIB, rentangBulan } from '@/lib/util/waktu-wib';
+import { JUMLAH_HARI_PILIHAN, KAPASITAS_BAWAAN, tambahHari, tanggalPalingCepat } from './validasi';
 
 // [AI] prompt: "Buat query pembaca data kue dan halaman daftar kue di /admin/kue sesuai wireframe W-11 yang menampilkan data langsung dari basis data."
 //   Tugas 7 · Jiyad
@@ -109,6 +110,18 @@ export function tentukanBulanKuota(bulanParam?: string | string[]): string {
   return bulanIniWIB();
 }
 
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// AB-02: satu-satunya definisi "pesanan yang memakai slot kuota": bukan dibatalkan, dan bukan menunggu pembayaran
+// yang sudah lewat batas bayar. Dipakai daftar kuota admin, pilihan tanggal checkout, dan pengecekan di transaksi,
+// sehingga angka "terisi" di ketiganya selalu sama.
+function kondisiPesananAktif() {
+  return and(
+    ne(pesanan.statusPesanan, 'dibatalkan'),
+    or(ne(pesanan.statusPesanan, 'menunggu_pembayaran'), gt(pesanan.batasBayar, sql`now()`)),
+  );
+}
+
 // [AI] prompt: "Buat query daftar kuota harian dengan jumlah terisi dan sisa yang dihitung dari pesanan aktif, lalu halaman /admin/kuota sesuai wireframe W-10 dengan filter bulan."
 //   Tugas 8 · Jiyad
 // Syarat pesanan aktif diletakkan di kondisi ON milik LEFT JOIN agar tanggal kuota tanpa pesanan
@@ -127,14 +140,7 @@ export async function ambilDaftarKuota(bulan: string) {
     .from(kuotaHarian)
     .leftJoin(
       pesanan,
-      and(
-        eq(pesanan.idKuota, kuotaHarian.idKuota),
-        ne(pesanan.statusPesanan, 'dibatalkan'),
-        or(
-          ne(pesanan.statusPesanan, 'menunggu_pembayaran'),
-          gt(pesanan.batasBayar, sql`now()`),
-        ),
-      ),
+      and(eq(pesanan.idKuota, kuotaHarian.idKuota), kondisiPesananAktif()),
     )
     .where(between(kuotaHarian.tanggal, awal, akhir))
     .groupBy(kuotaHarian.idKuota)
@@ -194,4 +200,44 @@ export async function ambilKatalogKue() {
     .from(kue)
     .where(eq(kue.statusAktif, true))
     .orderBy(asc(kue.namaKue));
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Menghitung slot terpakai satu tanggal. Dipanggil di dalam transaksi checkout SETELAH baris kuota dikunci.
+export async function hitungTerisiKuota(klien: Pick<Transaksi, 'select'>, idKuota: number): Promise<number> {
+  const [baris] = await klien
+    .select({ terisi: count(pesanan.idPesanan) })
+    .from(pesanan)
+    .where(and(eq(pesanan.idKuota, idKuota), kondisiPesananAktif()));
+  return Number(baris?.terisi ?? 0);
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+const NAMA_HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Pilihan tanggal checkout: 21 hari mulai H-2. Tanggal tanpa baris kuota memakai kapasitas bawaan, sama seperti
+// yang dibuat saat pesanan pertama masuk. Memakai ulang ambilDaftarKuota agar rumus "terisi" tidak ganda.
+export async function ambilPilihanTanggal() {
+  const awal = tanggalPalingCepat();
+  const akhir = tambahHari(awal, JUMLAH_HARI_PILIHAN - 1);
+  const bulanDiperlukan = [...new Set([awal.slice(0, 7), akhir.slice(0, 7)])];
+  const daftarKuota = (await Promise.all(bulanDiperlukan.map((bulan) => ambilDaftarKuota(bulan)))).flat();
+  const petaKuota = new Map(daftarKuota.map((kuota) => [kuota.tanggal, kuota]));
+
+  return Array.from({ length: JUMLAH_HARI_PILIHAN }, (_, urutan) => {
+    const tanggal = tambahHari(awal, urutan);
+    const kuota = petaKuota.get(tanggal);
+    const kapasitas = kuota?.kapasitas ?? KAPASITAS_BAWAAN;
+    const terisi = kuota?.terisi ?? 0;
+    return {
+      tanggal,
+      namaHari: NAMA_HARI[new Date(`${tanggal}T00:00:00.000Z`).getUTCDay()],
+      kapasitas,
+      sisa: Math.max(0, kapasitas - terisi),
+    };
+  });
 }
