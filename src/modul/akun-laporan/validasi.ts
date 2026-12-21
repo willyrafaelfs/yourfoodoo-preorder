@@ -173,3 +173,37 @@ export const skemaUbahStaf = isianStaf.refine(cekPasswordSama, OPSI_PASSWORD_SAM
 export const skemaTambahStaf = isianStaf
   .extend({ password: z.string().min(1, { error: 'Password wajib diisi.', abort: true }).pipe(isianPassword) })
   .refine(cekPasswordSama, OPSI_PASSWORD_SAMA);
+
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+// Skema form profil pelanggan (/profil), dipakai di browser dan di Server Action.
+export const skemaProfil = z.object({
+  nama: z
+    .string()
+    .trim()
+    .min(1, { error: 'Nama wajib diisi.', abort: true })
+    .min(3, { error: 'Nama minimal 3 karakter.' })
+    .max(100, { error: 'Nama paling banyak 100 karakter.' }),
+  // Spasi dan tanda hubung dibuang dulu, karena orang biasa mengetik "0812-3456-7890".
+  // Hanya 08… atau 628… yang diterima, agar tombol WhatsApp toko bisa membuka nomor ini.
+  noHp: z
+    .string()
+    .transform((teks) => teks.replace(/[\s-]/g, ''))
+    .pipe(
+      z
+        .string()
+        .min(1, { error: 'Nomor WhatsApp wajib diisi.', abort: true })
+        .regex(/^\d+$/, { error: 'Nomor WhatsApp hanya boleh angka, contoh: 081234567890.', abort: true })
+        .regex(/^(08|628)/, { error: 'Nomor WhatsApp diawali 08 atau 628.', abort: true })
+        .min(10, { error: 'Nomor WhatsApp 10 sampai 15 digit.' })
+        .max(15, { error: 'Nomor WhatsApp 10 sampai 15 digit.' }), // sama dengan VARCHAR(15) kolom no_hp
+    ),
+  alamat: z
+    .string()
+    .trim()
+    .min(1, { error: 'Alamat wajib diisi.', abort: true })
+    .min(10, { error: 'Alamat minimal 10 karakter agar kurir bisa menemukannya.' })
+    .max(500, { error: 'Alamat paling banyak 500 karakter.' }),
+  // Opsional: kosong disimpan sebagai NULL oleh Server Action.
+  patokanAlamat: z.string().trim().max(150, { error: 'Patokan paling banyak 150 karakter.' }),
+});

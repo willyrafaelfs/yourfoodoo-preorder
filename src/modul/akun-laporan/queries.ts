@@ -152,3 +152,22 @@ export async function ambilStafById(idPengguna: number) {
 
   return akun;
 }
+
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+// Data untuk form /profil. idPengguna selalu dari sesi (wajibPeran), jadi pelanggan hanya bisa membaca profilnya sendiri.
+export async function ambilProfilPelanggan(idPengguna: number) {
+  // Setara SQL: SELECT nama, email, no_hp, alamat, patokan_alamat FROM pengguna WHERE id_pengguna = $1;
+  const [profil] = await db
+    .select({
+      nama: pengguna.nama,
+      email: pengguna.email,
+      noHp: pengguna.noHp,
+      alamat: pengguna.alamat,
+      patokanAlamat: pengguna.patokanAlamat,
+    })
+    .from(pengguna)
+    .where(eq(pengguna.idPengguna, idPengguna))
+    .limit(1);
+  return profil ?? null;
+}
