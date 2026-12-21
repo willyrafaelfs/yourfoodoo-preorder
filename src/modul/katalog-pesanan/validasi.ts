@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hariIniWIB } from '@/lib/util/waktu-wib';
+import { formatTanggal, hariIniWIB } from '@/lib/util/waktu-wib';
 
 // [AI] prompt: "Buat fungsi ubahStatusPesanan sesuai kontrak yang mengunci baris pesanan dan hanya mengizinkan transisi status yang sah, lalu buat skema validasi server untuk form kuota harian."
 //   Tugas 8 · Jiyad
@@ -224,3 +224,100 @@ export function periksaBerkasFoto(berkas: File): string | null {
   if (berkas.size > UKURAN_FOTO_MAKS) return 'Ukuran foto maksimal 2 MB.';
   return null;
 }
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Kuota bawaan per tanggal (default kolom kuota_harian.kapasitas) dan panjang jendela pilihan tanggal di checkout.
+export const KAPASITAS_BAWAAN = 15;
+export const JUMLAH_HARI_PILIHAN = 21;
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// "2026-12-23" + 2 → "2026-12-25". Dihitung di UTC agar tidak bergeser oleh zona waktu server.
+export function tambahHari(tanggal: string, selisih: number): string {
+  const waktu = new Date(`${tanggal}T00:00:00.000Z`);
+  waktu.setUTCDate(waktu.getUTCDate() + selisih);
+  return waktu.toISOString().slice(0, 10);
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// AB-01: pesanan paling lambat H-2, jadi tanggal ambil/kirim paling cepat adalah hari ini (WIB) + 2 hari.
+export function tanggalPalingCepat(): string {
+  return tambahHari(hariIniWIB(), 2);
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Jendela pilihan di checkout: 21 hari mulai dari tanggal paling cepat. Server menolak tanggal di luar jendela
+// agar tidak ada baris kuota_harian liar untuk tanggal yang jauh di masa depan.
+export function tanggalPalingLambat(): string {
+  return tambahHari(tanggalPalingCepat(), JUMLAH_HARI_PILIHAN - 1);
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Keranjang datang dari browser sebagai JSON. Hanya id kue dan jumlah yang dipercaya; harga selalu dari server.
+const skemaItemKeranjang = z.object({
+  idKue: z
+    .number({ error: 'Keranjang berisi kue yang tidak valid' })
+    .int({ error: 'Keranjang berisi kue yang tidak valid' })
+    .positive({ error: 'Keranjang berisi kue yang tidak valid' }),
+  jumlah: z
+    .number({ error: 'Jumlah per rasa harus 1 sampai 50' })
+    .int({ error: 'Jumlah per rasa harus 1 sampai 50' })
+    .min(1, { error: 'Jumlah per rasa harus 1 sampai 50' })
+    .max(50, { error: 'Jumlah per rasa harus 1 sampai 50' }),
+});
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+export const skemaCheckout = z
+  .object({
+    keranjang: z
+      .array(skemaItemKeranjang, { error: 'Keranjang tidak valid' })
+      .min(1, { error: 'Keranjang masih kosong. Pilih minimal 1 rasa kue.' }),
+    tanggal: z
+      .string({ error: 'Tanggal ambil atau kirim wajib dipilih' })
+      .trim()
+      .min(1, { error: 'Tanggal ambil atau kirim wajib dipilih', abort: true })
+      .refine(tanggalKalenderValid, { error: 'Tanggal tidak valid', abort: true })
+      .refine((tanggal) => tanggal >= tanggalPalingCepat(), {
+        error: () => `Pemesanan paling lambat H-2: tanggal paling cepat ${formatTanggal(tanggalPalingCepat())}`,
+        abort: true,
+      })
+      .refine((tanggal) => tanggal <= tanggalPalingLambat(), {
+        error: () => `Tanggal paling lambat yang bisa dipilih adalah ${formatTanggal(tanggalPalingLambat())}`,
+      }),
+    metodeTerima: z.enum(['ambil', 'kirim'], { error: 'Cara terima harus diambil atau dikirim' }),
+    skemaBayar: z.enum(['dp', 'lunas'], { error: 'Skema bayar harus DP atau lunas' }),
+    alamatKirim: z.string().trim(),
+    catatan: z
+      .string()
+      .trim()
+      .max(255, { error: 'Catatan maksimal 255 karakter' })
+      .transform((teks) => (teks === '' ? null : teks)),
+  })
+  .superRefine((nilai, konteks) => {
+    // Satu kue hanya boleh satu baris, sesuai uq_detail_pesanan (id_pesanan, id_kue).
+    const idDipakai = new Set<number>();
+    for (const item of nilai.keranjang) {
+      if (idDipakai.has(item.idKue)) {
+        konteks.addIssue({ code: 'custom', path: ['keranjang'], message: 'Keranjang berisi rasa yang sama dua kali' });
+        break;
+      }
+      idDipakai.add(item.idKue);
+    }
+
+    if (nilai.metodeTerima === 'kirim') {
+      // AB-03: pesanan dikirim wajib alamat dan wajib DP (ongkir baru diketahui saat pelunasan).
+      if (nilai.alamatKirim.length < 10 || nilai.alamatKirim.length > 500) {
+        konteks.addIssue({ code: 'custom', path: ['alamatKirim'], message: 'Alamat kirim harus 10 sampai 500 karakter' });
+      }
+      if (nilai.skemaBayar !== 'dp') {
+        konteks.addIssue({ code: 'custom', path: ['skemaBayar'], message: 'Pesanan yang dikirim wajib memakai DP 50%' });
+      }
+    }
+  });
+
+export type DataCheckout = z.infer<typeof skemaCheckout>;

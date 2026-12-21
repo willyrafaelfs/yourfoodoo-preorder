@@ -1,25 +1,34 @@
 'use server';
 
-import { and, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, like, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { wajibPeran } from '@/lib/auth';
-import { db } from '@/lib/db';
-import { bahanBaku, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
+import { wajibPelangganLengkap, wajibPeran } from '@/lib/auth';
+import { db, type Transaksi } from '@/lib/db';
+import { bahanBaku, detailPesanan, kue, kuotaHarian, pesanan, resepKue } from '@/lib/db/skema';
 import {
   ambilGalatPg,
   GalatAplikasi,
   terjemahkanGalatDb,
 } from '@/lib/db/galat';
 import type { HasilAksi } from '@/lib/util/hasil-aksi';
-import { formatTanggal } from '@/lib/util/waktu-wib';
+import { formatTanggal, hariIniWIB } from '@/lib/util/waktu-wib';
 import {
   hapusBerkasFotoKue,
   simpanFotoKue,
   type MetadataFotoKue,
 } from './foto';
-import { skemaKue, skemaKuota, skemaUbahKuotaTetap, type DataKue } from './validasi';
+import { hitungTerisiKuota } from './queries';
+import {
+  KAPASITAS_BAWAAN,
+  skemaCheckout,
+  skemaKue,
+  skemaKuota,
+  skemaUbahKuotaTetap,
+  type DataCheckout,
+  type DataKue,
+} from './validasi';
 
 // [AI] prompt: "Buat halaman /admin/kue/baru berisi form tambah kue dan resepnya dengan validasi di browser, serta Server Action tambahKue yang menyimpan kue dan resep dalam satu transaksi."
 //   Tugas 7 · Jiyad
@@ -752,4 +761,163 @@ export async function hapusKuota(idKuota: number): Promise<HasilAksi> {
     berhasil: true,
     pesan: `Kuota ${formatTanggal(dataKuota.tanggal)} berhasil dihapus.`,
   };
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Keranjang dikirim sebagai JSON tersembunyi; isinya hanya id kue dan jumlah.
+function bacaFormCheckout(formData: FormData) {
+  let keranjang: unknown = [];
+  try {
+    keranjang = JSON.parse(String(formData.get('keranjang') ?? '[]')) as unknown;
+  } catch {
+    keranjang = [];
+  }
+
+  return {
+    nilaiForm: {
+      tanggal: String(formData.get('tanggal') ?? ''),
+      metodeTerima: String(formData.get('metodeTerima') ?? ''),
+      skemaBayar: String(formData.get('skemaBayar') ?? ''),
+      alamatKirim: String(formData.get('alamatKirim') ?? ''),
+      catatan: String(formData.get('catatan') ?? ''),
+    },
+    keranjang,
+  };
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Kode pesanan YF-yymmdd-nnn: tanggal pesan WIB, urutan berlanjut per hari. Dibaca di dalam transaksi;
+// dua pesanan serentak bisa mendapat nomor sama, dan itu ditangkap oleh uq_pesanan_kode lalu dicoba ulang.
+async function buatKodePesanan(tx: Transaksi): Promise<string> {
+  const awalan = `YF-${hariIniWIB().slice(2).replaceAll('-', '')}-`;
+  const [baris] = await tx
+    .select({ terbesar: sql<number>`coalesce(max(substring(${pesanan.kodePesanan} from 11)::int), 0)` })
+    .from(pesanan)
+    .where(like(pesanan.kodePesanan, `${awalan}%`));
+  return `${awalan}${String(Number(baris?.terbesar ?? 0) + 1).padStart(3, '0')}`;
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Seluruh pembuatan pesanan ada di satu transaksi: kue dibaca, kuota dikunci dan dihitung, pesanan dan detail disimpan.
+// Bila ada satu langkah yang gagal, semuanya dibatalkan, jadi tidak pernah ada pesanan tanpa detail.
+async function simpanPesananDalamTransaksi(idPelanggan: number, data: DataCheckout): Promise<string> {
+  return db.transaction(async (tx) => {
+    // 1. Harga diambil dari tabel kue di server. Harga dari browser tidak pernah dipakai.
+    const idKue = data.keranjang.map((item) => item.idKue);
+    const daftarKue = await tx
+      .select({ idKue: kue.idKue, namaKue: kue.namaKue, harga: kue.harga })
+      .from(kue)
+      .where(and(inArray(kue.idKue, idKue), eq(kue.statusAktif, true)));
+    if (daftarKue.length !== idKue.length) {
+      throw new GalatAplikasi('KUE_TIDAK_TERSEDIA', 'Ada kue di keranjang yang sudah tidak tersedia. Perbarui keranjang di katalog.');
+    }
+
+    // Dihitung dalam sen agar tidak ada selisih pecahan desimal JavaScript.
+    const baris = data.keranjang.map((item) => {
+      const hargaSen = Math.round(Number(daftarKue.find((k) => k.idKue === item.idKue)?.harga) * 100);
+      return { ...item, harga: (hargaSen / 100).toFixed(2), subtotal: ((hargaSen * item.jumlah) / 100).toFixed(2) };
+    });
+    const subtotalSen = baris.reduce((total, item) => total + Math.round(Number(item.subtotal) * 100), 0);
+    const subtotal = (subtotalSen / 100).toFixed(2);
+
+    // 2. Pastikan baris kuota tanggal itu ada. DO NOTHING membuat dua pelanggan pertama yang datang
+    //    serentak tidak saling gagal: yang kalah balapan cukup lanjut dan membaca baris yang sudah ada.
+    await tx
+      .insert(kuotaHarian)
+      .values({ tanggal: data.tanggal, kapasitas: KAPASITAS_BAWAAN })
+      .onConflictDoNothing({ target: kuotaHarian.tanggal });
+
+    // 3. SELECT ... FOR UPDATE mengunci baris kuota sampai transaksi selesai. Pelanggan lain yang memesan tanggal
+    //    sama berhenti di baris ini sampai kita COMMIT, lalu menghitung ulang dan melihat pesanan kita. Tanpa kunci,
+    //    dua pelanggan bisa sama-sama menghitung "sisa 1 slot", sama-sama lolos, dan kuota terlampaui.
+    const [kuota] = await tx
+      .select({ idKuota: kuotaHarian.idKuota, kapasitas: kuotaHarian.kapasitas })
+      .from(kuotaHarian)
+      .where(eq(kuotaHarian.tanggal, data.tanggal))
+      .for('update');
+
+    const terisi = await hitungTerisiKuota(tx, kuota.idKuota);
+    if (kuota.kapasitas === 0) {
+      throw new GalatAplikasi('KUOTA_TUTUP', `Pemesanan untuk ${formatTanggal(data.tanggal)} sedang ditutup, pilih tanggal lain`);
+    }
+    if (terisi >= kuota.kapasitas) {
+      throw new GalatAplikasi('KUOTA_PENUH', `Kuota tanggal ${formatTanggal(data.tanggal)} sudah penuh, pilih tanggal lain`);
+    }
+
+    // 4. Simpan pesanan, lalu detailnya. ongkir NULL: diisi admin saat pelunasan (AB-11), total = subtotal dulu.
+    const waktuPesan = new Date();
+    const [pesananBaru] = await tx
+      .insert(pesanan)
+      .values({
+        kodePesanan: await buatKodePesanan(tx),
+        idPelanggan,
+        idKuota: kuota.idKuota,
+        waktuPesan,
+        metodeTerima: data.metodeTerima,
+        alamatKirim: data.metodeTerima === 'kirim' ? data.alamatKirim : null,
+        catatan: data.catatan,
+        skemaBayar: data.skemaBayar,
+        subtotal,
+        total: subtotal,
+        batasBayar: new Date(waktuPesan.getTime() + 24 * 60 * 60 * 1000), // AB-04
+      })
+      .returning({ idPesanan: pesanan.idPesanan, kodePesanan: pesanan.kodePesanan });
+
+    await tx.insert(detailPesanan).values(
+      baris.map((item) => ({
+        idPesanan: pesananBaru.idPesanan,
+        idKue: item.idKue,
+        qty: item.jumlah,
+        hargaSatuan: item.harga,
+        subtotal: item.subtotal,
+      })),
+    );
+
+    return pesananBaru.kodePesanan;
+  });
+}
+
+// [AI] prompt: "Buat halaman /checkout dan Server Action buatPesanan yang memvalidasi keranjang, tanggal H-2, kuota, metode terima, dan skema bayar di server, lalu dalam satu transaksi mengunci baris kuota dengan SELECT FOR UPDATE, menghitung pesanan aktif, dan menyimpan pesanan beserta detailnya hanya bila masih ada slot."
+//   Tugas 9 · Jiyad
+// Mengembalikan kode pesanan lewat state.nilai; browser yang mengosongkan keranjang lalu pindah ke halaman pesanan,
+// karena keranjang ada di localStorage yang tidak terjangkau dari server.
+export async function buatPesanan(_state: HasilAksi, formData: FormData): Promise<HasilAksi> {
+  const pelanggan = await wajibPelangganLengkap('/checkout');
+
+  const { nilaiForm, keranjang } = bacaFormCheckout(formData);
+  const hasil = skemaCheckout.safeParse({ ...nilaiForm, keranjang });
+  if (!hasil.success) {
+    return {
+      berhasil: false,
+      pesan: 'Periksa kembali isian yang ditandai.',
+      galat: z.flattenError(hasil.error).fieldErrors,
+      nilai: nilaiForm,
+    };
+  }
+
+  // Kode pesanan dibaca sebelum disimpan, jadi dua pelanggan serentak bisa mendapat nomor sama.
+  // uq_pesanan_kode menolak yang kedua, dan seluruh transaksi diulang (paling banyak 3 kali).
+  for (let percobaan = 1; percobaan <= 3; percobaan++) {
+    try {
+      const kode = await simpanPesananDalamTransaksi(pelanggan.idPengguna, hasil.data);
+      revalidatePath('/pesanan');
+      return { berhasil: true, pesan: 'Pesanan berhasil dibuat.', nilai: { kode } };
+    } catch (e) {
+      const bentrokKode = ambilGalatPg(e)?.constraint === 'uq_pesanan_kode';
+      if (bentrokKode && percobaan < 3) continue;
+      return {
+        berhasil: false,
+        pesan: terjemahkanGalatDb(e, {
+          uq_pesanan_kode: 'Sistem sedang sibuk membuat pesanan. Silakan coba lagi.',
+          ck_pesanan_kirim: 'Pesanan yang dikirim wajib alamat dan memakai DP 50%.',
+        }),
+        nilai: nilaiForm,
+      };
+    }
+  }
+
+  return { berhasil: false, pesan: 'Pesanan belum berhasil dibuat. Silakan coba lagi.', nilai: nilaiForm };
 }
