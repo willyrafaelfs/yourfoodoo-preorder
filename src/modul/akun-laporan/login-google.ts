@@ -14,6 +14,7 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { cekProfilLengkap } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { pengguna } from '@/lib/db/skema';
 
@@ -155,13 +156,6 @@ export async function ambilProfilGoogle(code: string, verifier: string, urlCallb
 export type HasilAkunGoogle =
   | { diterima: true; idPengguna: number; sudahLengkap: boolean }
   | { diterima: false; pesan: string };
-
-// [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
-//   Tugas 9 · Willy
-// Profil lengkap = no_hp dan alamat terisi; keduanya dibutuhkan untuk mengantar pesanan.
-function cekProfilLengkap(noHp: string | null, alamat: string | null): boolean {
-  return Boolean(noHp?.trim() && alamat?.trim());
-}
 
 // [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
 //   Tugas 9 · Willy

@@ -165,3 +165,36 @@ export async function wajibPeranApi(...peran: Peran[]): Promise<PenggunaMasuk | 
   }
   return penggunaMasuk;
 }
+
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+// Profil pelanggan dianggap lengkap bila no_hp dan alamat terisi: keduanya dibutuhkan untuk konfirmasi lewat
+// WhatsApp dan mengantar pesanan. Dipakai login Google (ke /profil atau tidak) dan wajibPelangganLengkap().
+export function cekProfilLengkap(noHp: string | null, alamat: string | null): boolean {
+  return Boolean(noHp?.trim() && alamat?.trim());
+}
+
+// [AI] prompt: "Buat halaman /profil untuk melengkapi nama, nomor WhatsApp, alamat, dan patokan pelanggan dengan validasi server, fungsi wajibPelangganLengkap sesuai kontrak, serta perluas proxy dan layout toko untuk halaman pelanggan."
+//   Tugas 9 · Willy
+/** Untuk halaman dan aksi pelanggan yang butuh profil lengkap (checkout, kirim bukti).
+ *  Tanpa sesi → redirect('/masuk?lanjut=<path>'); bukan pelanggan → '/tidak-berhak';
+ *  no_hp atau alamat kosong → redirect('/profil?lanjut=<path>'). */
+// Sama seperti wajibPeran(): panggil di baris paling atas, di luar try/catch.
+// `lanjut` adalah path halaman pemanggil (misalnya '/checkout'), agar pelanggan dikembalikan ke sana.
+export async function wajibPelangganLengkap(lanjut: string): Promise<PenggunaMasuk> {
+  const tujuan = encodeURIComponent(ambilLanjutAman(lanjut));
+  const penggunaMasuk = await ambilPenggunaMasuk();
+  if (!penggunaMasuk) redirect(`/masuk?lanjut=${tujuan}`);
+  if (penggunaMasuk.peran !== 'pelanggan') redirect('/tidak-berhak');
+
+  // Dibaca dari basis data setiap kali (bukan disimpan di sesi), jadi profil yang baru diisi langsung berlaku.
+  // Setara SQL: SELECT no_hp, alamat FROM pengguna WHERE id_pengguna = $1;
+  const [profil] = await db
+    .select({ noHp: pengguna.noHp, alamat: pengguna.alamat })
+    .from(pengguna)
+    .where(eq(pengguna.idPengguna, penggunaMasuk.idPengguna))
+    .limit(1);
+  if (!profil || !cekProfilLengkap(profil.noHp, profil.alamat)) redirect(`/profil?lanjut=${tujuan}`);
+
+  return penggunaMasuk;
+}
