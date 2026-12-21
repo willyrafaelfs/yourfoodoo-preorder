@@ -204,8 +204,9 @@ riwayat_stok 95.
 | Pelanggan | akun Google yang terdaftar sebagai *test user* di Google Cloud Console | `/` | halaman pelanggan; akun pelanggan dibuat otomatis saat pertama login |
 
 Password akun admin dan staf **tidak disimpan di repo**; password itu ada di berkas akun uji yang dikumpulkan
-terpisah. Login pelanggan membutuhkan `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local` dan aktif
-setelah fitur login Google (Putaran 2) masuk ke `dev`.
+terpisah. Login pelanggan membutuhkan `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local` (lihat
+[Login Google pelanggan](#login-google-pelanggan)). Agar halaman tagihan pelanggan menampilkan nomor WhatsApp
+dan rekening toko, isi juga `NOMOR_WA_TOKO` dan `REKENING_TOKO` di `.env.local`.
 
 ### Masalah umum
 
@@ -228,6 +229,32 @@ Berkas CSV dari tombol **Unduh CSV** (laporan penjualan dan laba bersih) memakai
 berwilayah Indonesia. Bila diklik dua kali dan seluruh isi menumpuk di satu kolom (Excel berwilayah en-US memakai koma),
 buka lewat **Data → From Text/CSV**, pilih pemisah **Semicolon**, lalu **Load**. Google Sheets membaca berkas ini
 lewat **File → Import** dengan pemisah *Custom* `;`.
+
+<!-- [AI] prompt: "Perbarui README bagian cara menjalankan, akun uji per role, dan bagian baru Batasan yang diketahui (known issues) dari bug yang masih Open di bug log kelompok, lalu periksa kesiapan rilis v1.0-rc1."
+     Tugas 10 · Willy -->
+## Pengujian dan perbaikan (Tugas 10)
+
+Hasil uji ada di workbook `Tugas10_Kelompok4_Pengujian.xlsx` (lembar Kasus Uji, Bug Log, Uji Kegunaan, Regresi, dan Ringkasan).
+
+| Hal | Hasil |
+| --- | --- |
+| Kasus uji | 45 kasus (TC-01 sampai TC-45), semuanya PASS pada putaran pertama |
+| Bug | 1 bug tercatat: BUG-30 (Minor, CSV laporan menumpuk di satu kolom pada Excel en-US), sudah Fixed lewat PR #41 |
+| Regresi akhir | BUG-30, TC-29 (login), dan TC-45 (alur utama) PASS pada commit `4be0312` |
+| Uji kegunaan | 3 pengguna (P1 sampai P3), rata-rata skor SUS 73,3 (batas 68) |
+
+## Batasan yang diketahui
+
+Tidak ada bug berstatus Open di Bug Log. Batasan di bawah diketahui dan belum diperbaiki:
+
+| Batasan | Keterangan |
+| --- | --- |
+| Login Google hanya untuk *test user* | Selama aplikasi OAuth berstatus *Testing*, hanya akun Google yang didaftarkan di Google Cloud Console yang bisa masuk sebagai pelanggan. |
+| WhatsApp dan transfer di luar sistem | Tombol kirim bukti hanya membuka `wa.me`; sistem tidak mengirim pesan dan tidak membaca mutasi bank. Admin memverifikasi pembayaran secara manual. |
+| Nama bahan dibedakan huruf besar-kecil | `butter` dan `Butter` bisa tersimpan sebagai dua bahan karena batas unik `nama_bahan` di basis data membedakan huruf besar-kecil. Ditemukan saat uji eksplorasi dan belum dicatat sebagai bug. |
+| Pesan halaman tidak ditemukan | Halaman 404 masih menulis "halamannya masih dibangun oleh anggota tim". |
+| CSV di Excel en-US | Berkas memakai pemisah `;`, jadi perlu dibuka lewat **Data → From Text/CSV** (lihat [Membuka CSV laporan di Excel](#membuka-csv-laporan-di-excel)). |
+| Cakupan uji | Peran staf dapur tidak ikut uji kegunaan karena staf tidak tersedia. Uji beban dan browser selain Chrome dan Edge tidak dilakukan. |
 
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
