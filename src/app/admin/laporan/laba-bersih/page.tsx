@@ -15,6 +15,7 @@ import {
   RincianPemasukan,
 } from '@/modul/akun-laporan/komponen/rincian-laba-bersih';
 import { TabLaporan } from '@/modul/akun-laporan/komponen/tab-laporan';
+import { TombolUnduhCsv } from '@/modul/akun-laporan/komponen/tombol-unduh-csv';
 import { formatNamaBulan } from '@/modul/akun-laporan/komponen/tabel-pengeluaran';
 import {
   ambilPecahanLabaBersih,
@@ -96,7 +97,11 @@ export default async function HalamanLabaBersih({ searchParams }: PageProps<'/ad
 
   return (
     <>
-      <JudulHalaman judul="Laporan laba bersih" deskripsi={`Bulan ${formatNamaBulan(filter.bulan)}.`} />
+      <JudulHalaman
+        judul="Laporan laba bersih"
+        deskripsi={`Bulan ${formatNamaBulan(filter.bulan)}.`}
+        aksi={<TombolUnduhCsv href={`/api/laporan/laba-bersih.csv?${new URLSearchParams({ bulan: filter.bulan })}`} />}
+      />
       <TabLaporan aktif="laba-bersih" />
       <FormFilterBulan action="/admin/laporan/laba-bersih" bulan={filter.bulan} />
 

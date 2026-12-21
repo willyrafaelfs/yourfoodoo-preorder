@@ -8,6 +8,7 @@ import { formatRupiah } from '@/lib/util/format-rupiah';
 import { formatTanggal } from '@/lib/util/waktu-wib';
 import { FormFilterRentang } from '@/modul/akun-laporan/komponen/form-filter-rentang';
 import { TabLaporan } from '@/modul/akun-laporan/komponen/tab-laporan';
+import { TombolUnduhCsv } from '@/modul/akun-laporan/komponen/tombol-unduh-csv';
 import { TabelPenjualanPerRasa, TabelPenjualanPerTanggal } from '@/modul/akun-laporan/komponen/tabel-penjualan';
 import {
   ambilPenjualanPerRasa,
@@ -58,6 +59,7 @@ export default async function HalamanLaporanPenjualan({ searchParams }: PageProp
       <JudulHalaman
         judul="Laporan penjualan"
         deskripsi={`Tanggal ambil/kirim ${formatTanggal(filter.awal)} sampai ${formatTanggal(filter.akhir)}.`}
+        aksi={<TombolUnduhCsv href={`/api/laporan/penjualan.csv?${new URLSearchParams(filter)}`} />}
       />
       <TabLaporan aktif="penjualan" />
       <FormFilterRentang action="/admin/laporan/penjualan" awal={filter.awal} akhir={filter.akhir} />

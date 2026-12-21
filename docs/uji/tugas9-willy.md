@@ -53,3 +53,28 @@ GROUP BY kategori;
 
 Catatan: query 4f yang asli (tanpa `AT TIME ZONE`) bila dijalankan dengan zona waktu sesi UTC memberi pemasukan
 1.281.000 untuk data uji batas di atas. Inilah alasan halaman mengubah waktu ke WIB secara eksplisit.
+
+## Langkah 8 — Ekspor CSV laporan
+
+Unduh dari tombol "Unduh CSV" di kedua halaman laporan, atau langsung:
+`/api/laporan/penjualan.csv?awal=2026-10-01&akhir=2026-10-31` dan `/api/laporan/laba-bersih.csv?bulan=2026-10`.
+
+### Hasil (21 Des 2026, basis data uji dari `db/sql` 01–04, 06, 07)
+
+Data jebakan yang ditambahkan khusus untuk uji ini: nama pelanggan `@Nadia "Putri"; R` dan `-Bagus+1`, serta pengeluaran
+Oktober `=HYPERLINK("http://contoh.invalid","klik")` (Rp1) dan `Gas; "elpiji" 3 kg` + baris baru (Rp2).
+
+| Uji | Harapan | Hasil |
+| --- | --- | --- |
+| Penjualan Oktober | Sama dengan halaman: 10 pesanan, 112 kue, 1456000, ongkir 45000 | Sama; total per rasa dan per tanggal = jumlah barisnya |
+| Laba bersih Oktober | Sama dengan halaman: 1278000; 1155200; 493503; -370703 | Sama; total tiap rincian = jumlah barisnya |
+| Laba minus | Tetap angka | `-370703` (tanpa awalan `'`) |
+| Format berkas | BOM UTF-8, pemisah `;`, baris CRLF, angka tanpa pemisah ribuan | Sesuai; dibaca benar oleh parser CSV (Python `csv`, delimiter `;`) |
+| Nama berkas | Berisi periode | `laporan-penjualan_2026-10-01_2026-10-31.csv`, `laporan-laba-bersih_2026-10.csv` |
+| Teks diawali `=`, `@`, `-` | Diberi awalan `'` | `'=HYPERLINK(...)`, `'@Nadia ...`, `'-Bagus+1` |
+| Teks berisi `;`, kutip, baris baru | Dibungkus kutip, kutip digandakan | Terbaca sebagai satu sel oleh parser CSV |
+| Akhir < awal, 2026-02-30, rentang 367 hari | 400 JSON | 400 dengan pesan per kolom yang sama dengan halaman |
+| `bulan=2026-13`, `bulan=`, teks `' OR 1=1--` | 400 JSON | 400 dengan pesan per kolom |
+| Tanpa parameter | Bulan ini (WIB) | Desember 2026 |
+| Tanpa login / sesi palsu / staf dapur | 401 / 401 / 403 JSON | Sesuai |
+| Tombol "Unduh CSV" | Membawa filter yang sedang tampil; tidak ada saat filter salah | Sesuai |
