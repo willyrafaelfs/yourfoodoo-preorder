@@ -1,3 +1,5 @@
+import { catatGalat } from '@/lib/log';
+
 // [AI] prompt: "Buat utilitas bersama untuk format rupiah, format angka, tanggal WIB, hasil Server Action, penerjemah galat PostgreSQL, dan pengguna sementara sebelum fitur login dibuat di Tugas 8."
 // Galat aturan bisnis yang pesannya aman ditampilkan ke pengguna.
 // Contoh: throw new GalatAplikasi('STOK_KURANG', 'Stok mentega tidak cukup.');
@@ -48,8 +50,11 @@ export function terjemahkanGalatDb(
 ): string {
   if (e instanceof GalatAplikasi) return e.message;
 
-  // Detail teknis hanya untuk log server, tidak pernah dikirim ke browser.
-  console.error('[galat basis data]', e);
+  // [AI] prompt: "Tambahkan halaman error.tsx dan global-error.tsx yang menampilkan pesan ramah tanpa detail teknis, serta fungsi catatGalat di src/lib/log.ts yang mencatat detail galat dan konteksnya ke log server, lalu pakai di terjemahkanGalatDb dan Route Handler."
+  //   Tugas 9 · Willy
+  // Detail teknis hanya untuk log server, tidak pernah dikirim ke browser. Galat aturan bisnis (GalatAplikasi)
+  // sudah keluar di atas dan tidak dicatat, karena itu bukan kerusakan, hanya penolakan yang wajar.
+  catatGalat('basis data', e);
 
   const galatPg = ambilGalatPg(e);
   if (!galatPg) return 'Terjadi kesalahan pada server. Silakan coba lagi.';

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
 import { ambilLanjutAman } from '@/lib/auth';
+import { catatGalat } from '@/lib/log';
 import {
   ambilKredensialGoogle,
   ambilUrlCallback,
@@ -22,7 +23,9 @@ export async function GET(request: NextRequest) {
   try {
     idKlien = ambilKredensialGoogle().idKlien;
   } catch (e) {
-    console.error('[login google: mulai]', e);
+    // [AI] prompt: "Tambahkan halaman error.tsx dan global-error.tsx yang menampilkan pesan ramah tanpa detail teknis, serta fungsi catatGalat di src/lib/log.ts yang mencatat detail galat dan konteksnya ke log server, lalu pakai di terjemahkanGalatDb dan Route Handler."
+    //   Tugas 9 · Willy
+    catatGalat('login google: mulai', e);
     return jawabanHalamanGalat('Login Google belum bisa dipakai. Silakan hubungi admin Yourfoodoo.', 500);
   }
 

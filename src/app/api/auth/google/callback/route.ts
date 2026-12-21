@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import { ambilLanjutAman, buatSesi } from '@/lib/auth';
+import { catatGalat } from '@/lib/log';
 import {
   ambilProfilGoogle,
   ambilUrlCallback,
@@ -58,7 +59,9 @@ export async function GET(request: NextRequest) {
     tujuan = hasil.sudahLengkap ? lanjut : `/profil?lanjut=${encodeURIComponent(lanjut)}`;
   } catch (e) {
     // Detail (jawaban Google, galat basis data) hanya di log server.
-    console.error('[login google: callback]', e);
+    // [AI] prompt: "Tambahkan halaman error.tsx dan global-error.tsx yang menampilkan pesan ramah tanpa detail teknis, serta fungsi catatGalat di src/lib/log.ts yang mencatat detail galat dan konteksnya ke log server, lalu pakai di terjemahkanGalatDb dan Route Handler."
+    //   Tugas 9 · Willy
+    catatGalat('login google: callback', e);
     return jawabanHalamanGalat('Login Google gagal. Silakan coba lagi beberapa saat lagi.', 500);
   }
 
