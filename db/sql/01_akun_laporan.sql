@@ -71,12 +71,14 @@ CREATE TABLE pengeluaran_operasional (
 -- Data awal pengguna (9 baris) — pemilik: Willy Rafael F. Silalahi (23083000168)
 -- [AI] prompt: buatkan data awal realistis tabel pengguna untuk toko kue Yourfoodoo (Gondanglegi, Kab. Malang):
 --              1 admin (pemilik), 2 staf dapur, 6 pelanggan login Google (27 Okt 2026)
--- password_hash admin & staf = bcrypt dari password pengembangan 'Yourfoodoo#Dev26' (ganti sebelum produksi)
+-- [AI] prompt: "Ganti password_hash admin dan staf dapur di db/sql/01_akun_laporan.sql dengan hash baru yang saya berikan, hapus password asli dari komentarnya, lalu buktikan skrip persiapan tetap berjalan tanpa error dan password lama tidak tersisa di isi branch."
+--   Serah-terima · Willy
+-- password_hash admin & staf = bcrypt; password aslinya hanya ada di berkas akun uji yang diserahkan terpisah
 -- id 1 = admin, id 2-3 = staf dapur, id 4-9 = pelanggan
 INSERT INTO pengguna (nama, email, no_hp, alamat, patokan_alamat, peran, google_id, password_hash, created_at) VALUES
-  ('Tian Sakara', 'tian.sakara@yourfoodoo.id', '081334521870', 'Jl. Ahmad Yani Perum Kauman Asri No. 3, Gondanglegi Kulon, Kab. Malang', NULL, 'admin', NULL, '$2b$10$T2g6Cx.giFcX1Maohy0iIePojmpSN34fwN1FnN0YulApPvAAy.nQW', '2026-10-18 19:00+07'),
-  ('Dewi Anggraini', 'dewi.dapur@yourfoodoo.id', '085755310429', NULL, NULL, 'staf_dapur', NULL, '$2b$10$T2g6Cx.giFcX1Maohy0iIePojmpSN34fwN1FnN0YulApPvAAy.nQW', '2026-10-18 19:10+07'),
-  ('Rahma Aulia', 'rahma.dapur@yourfoodoo.id', '082140876615', NULL, NULL, 'staf_dapur', NULL, '$2b$10$T2g6Cx.giFcX1Maohy0iIePojmpSN34fwN1FnN0YulApPvAAy.nQW', '2026-10-18 19:12+07'),
+  ('Tian Sakara', 'tian.sakara@yourfoodoo.id', '081334521870', 'Jl. Ahmad Yani Perum Kauman Asri No. 3, Gondanglegi Kulon, Kab. Malang', NULL, 'admin', NULL, '$2b$10$.SgEo8tjpTCUxJ/YAstbaOkRtitL7xsGeAyCq8TIjdRQM658gzw4G', '2026-10-18 19:00+07'),
+  ('Dewi Anggraini', 'dewi.dapur@yourfoodoo.id', '085755310429', NULL, NULL, 'staf_dapur', NULL, '$2b$10$2VcqVUnxebf/eaakpp3Hm.5zIXL.rvnSo818/9cF9mt6bbk7.D8Jy', '2026-10-18 19:10+07'),
+  ('Rahma Aulia', 'rahma.dapur@yourfoodoo.id', '082140876615', NULL, NULL, 'staf_dapur', NULL, '$2b$10$2VcqVUnxebf/eaakpp3Hm.5zIXL.rvnSo818/9cF9mt6bbk7.D8Jy', '2026-10-18 19:12+07'),
   ('Nadia Putri Ramadhani', 'nadiaputri.rmd@gmail.com', '085731204518', 'Jl. Raya Gondanglegi No. 45, Gondanglegi Wetan, Kab. Malang', 'Depan Masjid Al-Ikhlas', 'pelanggan', '108245731690245118327', NULL, '2026-10-21 19:05+07'),
   ('Bagus Prasetyo', 'bagus.prasetyo21@gmail.com', '081249937702', 'Jl. Kawi No. 12, Kepanjen, Kab. Malang', 'Rumah pagar hijau sebelah apotek', 'pelanggan', '113907452281604937215', NULL, '2026-10-21 21:30+07'),
   ('Rina Wulandari', 'rinawulan.dari@gmail.com', '087859146623', 'Jl. Diponegoro No. 8, Bululawang, Kab. Malang', 'Gang samping SD Negeri 2', 'pelanggan', '104578213369940217766', NULL, '2026-10-22 12:58+07'),
