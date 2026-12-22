@@ -14,27 +14,40 @@ Rancangan yang menjadi acuan: **Tugas 5 — Rancangan Final** (salinannya di `do
 | Gerry Robbie AG | 23083000147 | Inventori & Pembelian | `feature/gerry-inventori-pembelian` | bahan_baku, supplier, pembelian_bahan, detail_pembelian |
 | Willy Rafael F. Silalahi | 23083000168 | Akun, Keuangan & Laporan | `feature/willy-akun-laporan` | pengguna, pengeluaran_operasional, sesi |
 
-## Stack (dikunci di Tugas 5)
-
-Node.js 24 LTS · Next.js 16 (App Router) + React 19 + TypeScript 5 · Tailwind CSS 4 + shadcn/ui + Zod ·
-Auth.js v5 · Drizzle ORM + drizzle-kit · PostgreSQL 18 di Neon (Free) · Netlify (Free) + Netlify Blobs.
-
-Mengganti versi mayor atau stack harus seizin dosen pengampu.
-
 <!-- [AI] prompt: "Perbarui README dengan Modul Tahap 2, pembagian pekerjaan kelompok, langkah menjalankan 06_sesi.sql dan 07_foto_kue.sql, serta akun uji per role, hapus ambilPenggunaSementara bila sudah tidak dipakai, lalu jalankan lint dan build dan buat template uji kosong." · Tugas 8 · Willy -->
-Perubahan di Tugas 8: login email dan password memakai **session di server** (tabel `sesi`) dan `bcryptjs`, bukan Auth.js.
-
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
-Perubahan di Tugas 9: login Google pelanggan juga **tanpa Auth.js** dan tanpa pustaka OAuth. Kodenya memanggil endpoint
-resmi Google dengan `fetch` (alur Authorization Code + PKCE), lalu membuat sesi di tabel `sesi` yang sama, sehingga
-admin, staf, dan pelanggan memakai satu mekanisme sesi. Lihat [Login Google pelanggan](#login-google-pelanggan).
+<!-- [AI] prompt: "Perbaiki bagian Stack dan Branch di README agar sesuai dengan kode sekarang, dengan membedakan rencana Tugas 5 dan yang benar-benar dipakai, lalu cocokkan setiap versi dengan package.json."
+     Serah-terima · Willy -->
+## Teknologi yang dipakai
+
+| Bagian | Teknologi dan versi |
+| --- | --- |
+| Runtime | Node.js 24 atau lebih baru (`engines` di `package.json`, `.nvmrc` berisi 24) |
+| Aplikasi | Next.js 16.5 (App Router), React 19.3, TypeScript 5 |
+| Tampilan | Tailwind CSS 4.3, shadcn/ui |
+| Validasi | Zod 4 |
+| Basis data | PostgreSQL 18 lokal, Drizzle ORM 0.45 dan drizzle-kit 0.31, driver `pg` 8 |
+| Login | `bcryptjs` 3 untuk admin dan staf, Google OAuth untuk pelanggan, sesi di tabel `sesi` |
+| Foto kue | Folder lokal `storage/unggahan/kue` |
+
+Sebagian rencana di Tugas 5 berubah saat sistem dibangun:
+
+| Rencana Tugas 5 | Kondisi akhir | Alasan |
+| --- | --- | --- |
+| Login dengan Auth.js v5 | Login ditulis sendiri: `bcryptjs` untuk admin dan staf, Google OAuth lewat `fetch` (Authorization Code + PKCE) untuk pelanggan. Lihat [Login Google pelanggan](#login-google-pelanggan). | Tugas 8 mensyaratkan sesi di server. Semua peran memakai tabel `sesi` yang sama, sehingga mekanisme sesinya hanya satu. |
+| Foto di Netlify Blobs | Foto di `storage/unggahan/kue`; nama berkas dan metadatanya di tabel `kue` | Tugas 8 mensyaratkan foto disimpan di folder unggahan. |
+| PostgreSQL 18 di Neon | PostgreSQL 18 di komputer lokal | Sistem dijalankan lokal, jadi basis data di internet belum diperlukan. |
+| Aplikasi di Netlify | Aplikasi dijalankan di komputer lokal | Sistem belum dipasang di hosting. |
+
+Mengganti versi mayor atau teknologi harus seizin dosen pengampu.
 
 ## Branch
 
-- `main` — siap produksi; hanya menerima merge dari `dev`; setiap push memicu deploy Netlify.
-- `dev` — integrasi; menerima pull request dari branch feature setelah direviu satu anggota lain.
-- `feature/<nama>-<modul>` — pengembangan individu; hanya pemilik modul yang commit.
+- `main` — versi rilis; hanya menerima merge dari `dev`. Belum ada deploy otomatis.
+- `dev` — integrasi; menerima pull request dari branch lain setelah direviu satu anggota lain.
+- `feature/<nama>-<modul>` — pengembangan per modul, dinamai menurut pemilik modulnya.
+- `fix/<topik>` dan `docs/<topik>` — perbaikan bug dan dokumentasi, digabung ke `dev` lewat pull request.
 
 Aturan commit, penamaan, dan komentar AI ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 

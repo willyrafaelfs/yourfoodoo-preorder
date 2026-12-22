@@ -19,7 +19,7 @@ Pola satu fitur CRUD (daftar, tambah, ubah, hapus) ada di `docs/POLA-CRUD.md`.
 | shadcn/ui | basis Radix (`asChild`), ikon lucide | komponen di `src/components/ui` |
 | Zod | 4 | lihat catatan di bawah |
 | Drizzle ORM + drizzle-kit | 0.45 / 0.31, driver `pg` | |
-| PostgreSQL | 18 (lokal `yourfoodoo_dev`, Neon untuk produksi) | |
+| PostgreSQL | 18 (lokal, `yourfoodoo_dev`) | belum dipasang di hosting |
 
 Login email + password memakai session di server (tabel `sesi`), bukan Auth.js; lihat bagian 8. Login Google pelanggan (Tugas 9) juga memakai tabel `sesi`, tanpa Auth.js.
 

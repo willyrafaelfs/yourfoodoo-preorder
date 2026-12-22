@@ -24,7 +24,7 @@ CREATE TABLE kue (
     deskripsi     TEXT,
     berat_gram    SMALLINT      NOT NULL DEFAULT 45,
     harga         NUMERIC(10,2) NOT NULL,
-    foto          VARCHAR(255),                     -- kunci file di Netlify Blobs
+    foto          VARCHAR(255),                     -- nama berkas di storage/unggahan/kue
     status_aktif  BOOLEAN       NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
     CONSTRAINT pk_kue       PRIMARY KEY (id_kue),
