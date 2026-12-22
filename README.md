@@ -14,27 +14,40 @@ Rancangan yang menjadi acuan: **Tugas 5 — Rancangan Final** (salinannya di `do
 | Gerry Robbie AG | 23083000147 | Inventori & Pembelian | `feature/gerry-inventori-pembelian` | bahan_baku, supplier, pembelian_bahan, detail_pembelian |
 | Willy Rafael F. Silalahi | 23083000168 | Akun, Keuangan & Laporan | `feature/willy-akun-laporan` | pengguna, pengeluaran_operasional, sesi |
 
-## Stack (dikunci di Tugas 5)
-
-Node.js 24 LTS · Next.js 16 (App Router) + React 19 + TypeScript 5 · Tailwind CSS 4 + shadcn/ui + Zod ·
-Auth.js v5 · Drizzle ORM + drizzle-kit · PostgreSQL 18 di Neon (Free) · Netlify (Free) + Netlify Blobs.
-
-Mengganti versi mayor atau stack harus seizin dosen pengampu.
-
 <!-- [AI] prompt: "Perbarui README dengan Modul Tahap 2, pembagian pekerjaan kelompok, langkah menjalankan 06_sesi.sql dan 07_foto_kue.sql, serta akun uji per role, hapus ambilPenggunaSementara bila sudah tidak dipakai, lalu jalankan lint dan build dan buat template uji kosong." · Tugas 8 · Willy -->
-Perubahan di Tugas 8: login email dan password memakai **session di server** (tabel `sesi`) dan `bcryptjs`, bukan Auth.js.
-
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
-Perubahan di Tugas 9: login Google pelanggan juga **tanpa Auth.js** dan tanpa pustaka OAuth. Kodenya memanggil endpoint
-resmi Google dengan `fetch` (alur Authorization Code + PKCE), lalu membuat sesi di tabel `sesi` yang sama, sehingga
-admin, staf, dan pelanggan memakai satu mekanisme sesi. Lihat [Login Google pelanggan](#login-google-pelanggan).
+<!-- [AI] prompt: "Perbaiki bagian Stack dan Branch di README agar sesuai dengan kode sekarang, dengan membedakan rencana Tugas 5 dan yang benar-benar dipakai, lalu cocokkan setiap versi dengan package.json."
+     Serah-terima · Willy -->
+## Teknologi yang dipakai
+
+| Bagian | Teknologi dan versi |
+| --- | --- |
+| Runtime | Node.js 24 atau lebih baru (`engines` di `package.json`, `.nvmrc` berisi 24) |
+| Aplikasi | Next.js 16.5 (App Router), React 19.3, TypeScript 5 |
+| Tampilan | Tailwind CSS 4.3, shadcn/ui |
+| Validasi | Zod 4 |
+| Basis data | PostgreSQL 18 lokal, Drizzle ORM 0.45 dan drizzle-kit 0.31, driver `pg` 8 |
+| Login | `bcryptjs` 3 untuk admin dan staf, Google OAuth untuk pelanggan, sesi di tabel `sesi` |
+| Foto kue | Folder lokal `storage/unggahan/kue` |
+
+Sebagian rencana di Tugas 5 berubah saat sistem dibangun:
+
+| Rencana Tugas 5 | Kondisi akhir | Alasan |
+| --- | --- | --- |
+| Login dengan Auth.js v5 | Login ditulis sendiri: `bcryptjs` untuk admin dan staf, Google OAuth lewat `fetch` (Authorization Code + PKCE) untuk pelanggan. Lihat [Login Google pelanggan](#login-google-pelanggan). | Tugas 8 mensyaratkan sesi di server. Semua peran memakai tabel `sesi` yang sama, sehingga mekanisme sesinya hanya satu. |
+| Foto di Netlify Blobs | Foto di `storage/unggahan/kue`; nama berkas dan metadatanya di tabel `kue` | Tugas 8 mensyaratkan foto disimpan di folder unggahan. |
+| PostgreSQL 18 di Neon | PostgreSQL 18 di komputer lokal | Sistem dijalankan lokal, jadi basis data di internet belum diperlukan. |
+| Aplikasi di Netlify | Aplikasi dijalankan di komputer lokal | Sistem belum dipasang di hosting. |
+
+Mengganti versi mayor atau teknologi harus seizin dosen pengampu.
 
 ## Branch
 
-- `main` — siap produksi; hanya menerima merge dari `dev`; setiap push memicu deploy Netlify.
-- `dev` — integrasi; menerima pull request dari branch feature setelah direviu satu anggota lain.
-- `feature/<nama>-<modul>` — pengembangan individu; hanya pemilik modul yang commit.
+- `main` — versi rilis; hanya menerima merge dari `dev`. Belum ada deploy otomatis.
+- `dev` — integrasi; menerima pull request dari branch lain setelah direviu satu anggota lain.
+- `feature/<nama>-<modul>` — pengembangan per modul, dinamai menurut pemilik modulnya.
+- `fix/<topik>` dan `docs/<topik>` — perbaikan bug dan dokumentasi, digabung ke `dev` lewat pull request.
 
 Aturan commit, penamaan, dan komentar AI ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -98,6 +111,8 @@ Cara memakai `wajibPeran()` di halaman, Server Action, dan Route Handler ada di 
 
 <!-- [AI] prompt: "Perbarui bagian menjalankan secara lokal di README menjadi langkah dari nol untuk Windows yang bisa diikuti orang lain apa adanya, berisi prasyarat dan versinya, clone, npm install, membuat basis data dengan skrip persiapan, mengisi .env.local, menjalankan aplikasi, akun uji per role, dan masalah umum beserta solusinya."
      Tugas 9 · Gerry -->
+<!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
+     Serah-terima · Willy -->
 ## Menjalankan secara lokal
 
 Langkah di bawah untuk **Windows** dan ditulis untuk **PowerShell** (Start → ketik `PowerShell`).
@@ -130,11 +145,10 @@ Agar permanen: Start → ketik **Edit environment variables for your account** �
 ```powershell
 git clone https://github.com/willyrafaelfs/yourfoodoo-preorder.git
 cd yourfoodoo-preorder
-git switch dev
 npm install
 ```
 
-Versi terbaru selama pengerjaan ada di branch `dev` (`main` hanya berisi rilis).
+Setelah `git clone`, branch yang aktif adalah `main`, yaitu versi rilis yang dipakai untuk serah-terima.
 Peringatan `npm warn install-scripts ... esbuild` dan `moderate severity vulnerabilities` saat `npm install`
 boleh diabaikan; jangan jalankan `npm audit fix --force`.
 
@@ -178,7 +192,7 @@ DATABASE_URL=postgresql://postgres:PASSWORD_POSTGRES@localhost:5432/yourfoodoo_d
 
 Bila password mengandung karakter `@ # / : % ?`, tulis dalam kode URL: `@` → `%40`, `#` → `%23`,
 `/` → `%2F`, `:` → `%3A`, `%` → `%25`, `?` → `%3F`. Baris lain boleh dibiarkan kosong untuk mencoba admin
-dan dapur: `AUTH_SECRET`, `AUTH_GOOGLE_ID`, dan `AUTH_GOOGLE_SECRET` untuk login Google pelanggan, sedangkan
+dan dapur: `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` untuk login Google pelanggan, sedangkan
 `NOMOR_WA_TOKO` dan `REKENING_TOKO` untuk halaman tagihan pelanggan. File `.env.local` tidak pernah di-commit.
 
 ### 5. Jalankan aplikasi
@@ -192,19 +206,21 @@ Tunggu sampai muncul `✓ Ready`, lalu buka <http://localhost:3000/masuk>. Henti
 ### 6. Periksa hasilnya
 
 Masuk sebagai admin (lihat [Akun uji](#akun-uji)). Di Dashboard, kartu **Cek koneksi basis data** harus
-menampilkan jumlah baris ke-13 tabel, antara lain pengguna 9, kue 5, bahan_baku 14, kuota_harian 29, dan
+menampilkan jumlah baris 13 tabel hasil Tugas 6 (tabel `sesi` tidak ikut dihitung), antara lain pengguna 9, kue 5, bahan_baku 14, kuota_harian 29, dan
 riwayat_stok 95.
 
+<!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
+     Serah-terima · Willy -->
 ### Akun uji
 
 | Role | Email | Halaman setelah masuk | Hak akses |
 | --- | --- | --- | --- |
 | Admin | `tian.sakara@yourfoodoo.id` | `/admin` | semua halaman `/admin`, melihat `/dapur` |
 | Staf dapur | `dewi.dapur@yourfoodoo.id`, `rahma.dapur@yourfoodoo.id` | `/dapur` | `/dapur`; membuka `/admin` diarahkan ke `/tidak-berhak` |
-| Pelanggan | akun Google yang terdaftar sebagai *test user* di Google Cloud Console | `/` | halaman pelanggan; akun pelanggan dibuat otomatis saat pertama login |
+| Pelanggan | akun Google apa pun, tanpa didaftarkan dulu | `/` | halaman pelanggan; akun pelanggan dibuat otomatis saat pertama login |
 
-Password akun admin dan staf **tidak disimpan di repo**; password itu ada di berkas akun uji yang dikumpulkan
-terpisah. Login pelanggan membutuhkan `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local` (lihat
+Password akun admin dan staf **tidak disimpan di repo**; password itu diserahkan lewat berkas akun uji yang
+terpisah dari repo. Admin dan staf dapur bisa dicoba tanpa kredensial Google. Login pelanggan membutuhkan `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local` (lihat
 [Login Google pelanggan](#login-google-pelanggan)). Agar halaman tagihan pelanggan menampilkan nomor WhatsApp
 dan rekening toko, isi juga `NOMOR_WA_TOKO` dan `REKENING_TOKO` di `.env.local`.
 
@@ -245,13 +261,18 @@ Hasil uji ada di workbook `Tugas10_Kelompok4_Pengujian.xlsx` (lembar Kasus Uji, 
 | Regresi akhir | BUG-30, TC-29 (login), dan TC-45 (alur utama) PASS pada commit `4be0312`; setelah perbaikan BUG-31, reproduksi BUG-31, TC-29, dan TC-45 PASS pada commit `414bef5` |
 | Uji kegunaan | 3 pengguna (P1 sampai P3), rata-rata skor SUS 73,3 (batas 68) |
 
+<!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
+     Serah-terima · Willy -->
 ## Batasan yang diketahui
 
 Tidak ada bug berstatus Open di Bug Log. Batasan di bawah diketahui dan belum diperbaiki:
 
 | Batasan | Keterangan |
 | --- | --- |
-| Login Google hanya untuk *test user* | Selama aplikasi OAuth berstatus *Testing*, hanya akun Google yang didaftarkan di Google Cloud Console yang bisa masuk sebagai pelanggan. |
+| Belum dipasang di hosting | Sistem hanya dijalankan di komputer lokal. |
+| Login Google hanya di localhost | Login Google hanya berjalan di `http://localhost:3000`, karena hanya alamat itu yang didaftarkan. |
+| Takaran resep masih perkiraan | Takaran resep di data contoh adalah perkiraan tim, belum takaran dari buku resep klien. Kebutuhan bahan dan saran beli mengikuti angka itu. |
+| Sisa kuota tidak dimuat ulang | Bila checkout ditolak karena kuota penuh atau tanggal ditutup, pesan galat tampil tetapi sisa kuota di layar masih angka lama. Muat ulang halaman untuk melihat sisa terbaru. |
 | WhatsApp dan transfer di luar sistem | Tombol kirim bukti hanya membuka `wa.me`; sistem tidak mengirim pesan dan tidak membaca mutasi bank. Admin memverifikasi pembayaran secara manual. |
 | Nama bahan dibedakan huruf besar-kecil | `butter` dan `Butter` bisa tersimpan sebagai dua bahan karena batas unik `nama_bahan` di basis data membedakan huruf besar-kecil. Ditemukan saat uji eksplorasi dan belum dicatat sebagai bug. |
 | Pesan halaman tidak ditemukan | Halaman 404 masih menulis "halamannya masih dibangun oleh anggota tim". |
@@ -260,6 +281,8 @@ Tidak ada bug berstatus Open di Bug Log. Batasan di bawah diketahui dan belum di
 
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
+<!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
+     Serah-terima · Willy -->
 ## Login Google pelanggan
 
 Pelanggan masuk dengan akun Google; admin dan staf tetap memakai email dan password. Login admin dan dapur
@@ -273,7 +296,6 @@ Diisi di `.env.local`, **tidak pernah** di `.env.example`, README, atau file lai
 | --- | --- | --- |
 | `AUTH_GOOGLE_ID` | ya | *Client ID* dari Google Cloud Console, berakhiran `.apps.googleusercontent.com` |
 | `AUTH_GOOGLE_SECRET` | ya | *Client secret* dari OAuth Client yang sama |
-| `AUTH_SECRET` | tidak | Belum dibaca oleh kode. Token sesi dibuat acak dan disimpan sebagai hash di tabel `sesi`, jadi tidak perlu kunci penanda tangan. Boleh diisi teks acak panjang untuk berjaga-jaga. |
 
 Nilai `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` milik kelompok dibagikan lewat chat pribadi, dan ke dosen lewat
 berkas akun uji yang dikumpulkan terpisah. Setelah mengubah `.env.local`, hentikan `npm run dev` (`Ctrl+C`) lalu
@@ -289,10 +311,9 @@ Cukup dilakukan satu orang untuk satu kelompok. Buka <https://console.cloud.goog
    - User type **External**, nama aplikasi `Yourfoodoo`, dan email dukungan.
    - Scope (bagian **Data Access**): `openid`, `.../auth/userinfo.email`, dan `.../auth/userinfo.profile`. Ketiganya scope dasar, sehingga
      tidak perlu verifikasi Google.
-   - **Test users** (bagian **Audience**): tambahkan akun Google setiap anggota dan dosen. Selama status
-     aplikasi masih *Testing*, hanya akun di daftar ini yang bisa masuk; akun lain ditolak Google dengan pesan
-     `Access blocked` / `403: access_denied`. Bila ingin semua akun Google bisa masuk, ubah status menjadi
-     **In production**.
+   - **Test users** (bagian **Audience**) boleh dikosongkan. Aplikasi hanya meminta scope dasar di atas, dan untuk
+     scope itu Google mengizinkan semua akun masuk walaupun statusnya masih *Testing*
+     ([penjelasan Google](https://support.google.com/cloud/answer/15549945)).
 3. **Credentials** (bagian **Clients**) → **Create credentials** → **OAuth client ID**:
    - Application type: **Web application**.
    - **Authorized redirect URIs**: `http://localhost:3000/api/auth/google/callback`
@@ -302,12 +323,12 @@ Cukup dilakukan satu orang untuk satu kelompok. Buka <https://console.cloud.goog
 Alamat callback dibentuk dari alamat yang dibuka di browser. Karena itu, buka aplikasi lewat
 `http://localhost:3000`, bukan `127.0.0.1` atau port lain. Bila tetap ingin memakai alamat lain, daftarkan juga
 alamat itu di *Authorized redirect URIs*; bila tidak, Google menolak dengan `Error 400: redirect_uri_mismatch`.
-Untuk produksi, tambahkan `https://<domain-netlify>/api/auth/google/callback`.
+Bila nanti dipasang di hosting, tambahkan `https://<domain-hosting>/api/auth/google/callback`.
 
 ### Akun uji pelanggan
 
 Tidak ada akun pelanggan tetap, dan README ini sengaja tidak memuat kredensial apa pun. **Setiap akun Google
-yang terdaftar sebagai test user otomatis menjadi pelanggan saat pertama kali masuk.**
+otomatis menjadi pelanggan saat pertama kali masuk**, kecuali yang emailnya dipakai akun admin atau staf.
 
 1. Buka <http://localhost:3000/masuk> → **Masuk dengan Google** → pilih akun.
 2. Login pertama membuat baris baru di `pengguna` (peran `pelanggan`, nama dan email dari Google, `google_id`) dan
@@ -341,6 +362,22 @@ Hal yang perlu diketahui saat menguji:
   beserta **kode referensi**. Detail galat hanya ada di terminal `npm run dev`: galat basis data dan Route Handler
   ditulis `catatGalat()` (`src/lib/log.ts`) sebagai satu baris JSON, sedangkan galat halaman dicetak Next.js
   bersama kode referensinya (`digest`). Untuk menelusuri laporan pengguna, cari kode referensi itu di terminal.
+
+<!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
+     Serah-terima · Willy -->
+## Struktur folder
+
+```
+src/app/       halaman dan endpoint API; nama folder = URL
+src/modul/     kode per modul: queries.ts, actions.ts, validasi.ts, komponen/
+src/lib/       kode bersama: koneksi dan skema basis data, sesi login, format angka dan tanggal
+db/sql/        skrip SQL pembuat tabel dan data awal, dijalankan lewat db/siapkan-basis-data.sql
+docs/          rancangan, wireframe, pola CRUD, dan catatan uji
+storage/       foto kue yang diunggah (unggahan/kue), tidak ikut di-commit
+```
+
+Aturan bisnis (kode `AB-...`) ditulis langsung di berkas tiap modul, terutama `queries.ts`, `actions.ts`, dan `validasi.ts`. Folder
+`src/lib/aturan` disiapkan di awal proyek dan tidak dipakai.
 
 ## Struktur kode dan padanan MVC
 
