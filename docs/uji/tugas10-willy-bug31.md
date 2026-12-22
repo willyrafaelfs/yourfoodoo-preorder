@@ -23,9 +23,9 @@ dashboard menampilkan kolom Tersedia.
 | Telur dinonaktifkan: hilang dari dashboard; kartu 3 = 3 ditandai | PASS |
 | 6 bahan ditandai: kartu 6, daftar 5 teratas; bahan berminimum 0 di urutan pertama, tanpa galat | PASS |
 
-**Regresi** (dijalankan Willy):
+**Regresi** (22 Des 2026, `dev` `414bef5` setelah merge PR #44, basis data `yourfoodoo_uji_regresi`):
 
 | Kasus | Hasil | Status |
 | --- | --- | --- |
-| TC-29 login admin | | |
-| TC-45 alur utama | | |
+| TC-29 login admin | Login oleh Willy; masuk ke `/admin`, menu admin lengkap (`REG-BUG31-TC-29.png`) | PASS |
+| TC-45 alur utama | YF-261222-001 sampai Selesai dan Lunas; stok 8 bahan turun sesuai resep ×2 (skrip otomatis, sesi dimasukkan ke basis data uji) | PASS |
