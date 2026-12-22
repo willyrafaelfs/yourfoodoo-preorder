@@ -1,12 +1,16 @@
 // [AI] prompt: "Ganti placeholder dashboard /admin dengan ringkasan dari basis data: pembayaran menunggu verifikasi, pesanan per status untuk 7 hari ke depan, kuota tersisa hari ini dan besok, serta bahan di bawah stok minimum, masing-masing bertautan ke halamannya."
 //   Tugas 9 · Willy
 // Query baca untuk Dashboard admin (W-07). Dashboard hanya MEMBACA tabel modul lain (boleh menurut
-// CONTRIBUTING.md), tidak pernah menulis. Semua angka dihitung di SQL (COUNT, SUM), bukan dijumlah di JavaScript.
+// CONTRIBUTING.md), tidak pernah menulis. Semua angka dihitung di SQL (COUNT, SUM), bukan dijumlah di JavaScript
+// (kecuali stok kritis, yang menyaring hasil query modul Inventori).
 import 'server-only';
 
-import { and, asc, between, count, eq, gt, inArray, lte, min, ne, or, sql, sum } from 'drizzle-orm';
+import { and, between, count, eq, gt, inArray, min, ne, or, sql, sum } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bahanBaku, kuotaHarian, pembayaran, pesanan } from '@/lib/db/skema';
+import { kuotaHarian, pembayaran, pesanan } from '@/lib/db/skema';
+// [AI] prompt: "Perbaiki BUG-31 agar daftar stok kritis di dashboard memakai stok tersedia dengan aturan yang sama seperti halaman bahan baku, dengan perubahan sekecil mungkin, lalu jalankan tsc, lint, dan build."
+//   Tugas 10 · Willy · BUG-31
+import { ambilStokDanSaranBahan } from '@/modul/inventori-pembelian/queries';
 
 // [AI] prompt: "Ganti placeholder dashboard /admin dengan ringkasan dari basis data: pembayaran menunggu verifikasi, pesanan per status untuk 7 hari ke depan, kuota tersisa hari ini dan besok, serta bahan di bawah stok minimum, masing-masing bertautan ke halamannya."
 //   Tugas 9 · Willy
@@ -130,40 +134,19 @@ export async function ambilKuotaTersisa(daftarTanggal: string[]) {
 
 // [AI] prompt: "Ganti placeholder dashboard /admin dengan ringkasan dari basis data: pembayaran menunggu verifikasi, pesanan per status untuk 7 hari ke depan, kuota tersisa hari ini dan besok, serta bahan di bawah stok minimum, masing-masing bertautan ke halamannya."
 //   Tugas 9 · Willy
-// Batasnya "stok ≤ minimum", sama dengan penanda stok kritis di /admin/bahan (modul Inventori, AB-08),
-// supaya jumlah di dashboard cocok dengan halaman yang ditautkan. Bahan nonaktif tidak dihitung.
-const syaratStokKritis = and(
-  eq(bahanBaku.statusAktif, true),
-  lte(bahanBaku.stokSaatIni, bahanBaku.stokMinimum),
-);
-
-// [AI] prompt: "Ganti placeholder dashboard /admin dengan ringkasan dari basis data: pembayaran menunggu verifikasi, pesanan per status untuk 7 hari ke depan, kuota tersisa hari ini dan besok, serta bahan di bawah stok minimum, masing-masing bertautan ke halamannya."
-//   Tugas 9 · Willy
-// Jumlah dihitung dengan COUNT, lalu daftar dibatasi beberapa bahan yang paling kritis
-// (stok dibagi minimum paling kecil; NULLIF mencegah pembagian dengan nol bila minimum 0).
-// Setara SQL:
-//   SELECT COUNT(*) FROM bahan_baku WHERE status_aktif AND stok_saat_ini <= stok_minimum;
-//   SELECT ... FROM bahan_baku WHERE (syarat sama)
-//   ORDER BY stok_saat_ini / NULLIF(stok_minimum, 0) NULLS FIRST, nama_bahan LIMIT $batas;
+// [AI] prompt: "Perbaiki BUG-31 agar daftar stok kritis di dashboard memakai stok tersedia dengan aturan yang sama seperti halaman bahan baku, dengan perubahan sekecil mungkin, lalu jalankan tsc, lint, dan build."
+//   Tugas 10 · Willy · BUG-31
+// Aturan "perlu peringatan" tidak ditulis ulang di sini, tetapi diambil dari fungsi modul Inventori yang juga
+// dipakai /admin/bahan: stok tersedia (stok dikurangi kebutuhan pesanan terkonfirmasi) ≤ stok minimum.
+// Urutannya dari tersedia / minimum terkecil. Minimum 0 ditaruh paling atas agar tidak membagi dengan nol.
+// sort() mempertahankan urutan nama dari query bila rasionya sama.
 export async function ambilBahanStokKritis(batas: number) {
-  const [[hasilJumlah], daftar] = await Promise.all([
-    db.select({ jumlah: count() }).from(bahanBaku).where(syaratStokKritis),
-    db
-      .select({
-        idBahan: bahanBaku.idBahan,
-        namaBahan: bahanBaku.namaBahan,
-        satuan: bahanBaku.satuan,
-        stokSaatIni: bahanBaku.stokSaatIni,
-        stokMinimum: bahanBaku.stokMinimum,
-      })
-      .from(bahanBaku)
-      .where(syaratStokKritis)
-      .orderBy(
-        sql`${bahanBaku.stokSaatIni} / nullif(${bahanBaku.stokMinimum}, 0) nulls first`,
-        asc(bahanBaku.namaBahan),
-      )
-      .limit(batas),
-  ]);
+  const rasio = (tersedia: string, minimum: string) =>
+    Number(minimum) === 0 ? -Number.MAX_VALUE : Number(tersedia) / Number(minimum);
 
-  return { jumlah: hasilJumlah.jumlah, daftar };
+  const kritis = (await ambilStokDanSaranBahan())
+    .filter((bahan) => bahan.statusAktif && bahan.perluPeringatan)
+    .sort((a, b) => rasio(a.tersedia, a.stokMinimum) - rasio(b.tersedia, b.stokMinimum));
+
+  return { jumlah: kritis.length, daftar: kritis.slice(0, batas) };
 }

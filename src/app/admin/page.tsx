@@ -184,11 +184,13 @@ export default async function HalamanDashboard() {
           );
         })}
 
+        {/* [AI] prompt: "Perbaiki BUG-31 agar daftar stok kritis di dashboard memakai stok tersedia dengan aturan yang sama seperti halaman bahan baku, dengan perubahan sekecil mungkin, lalu jalankan tsc, lint, dan build." */}
+        {/*   Tugas 10 · Willy · BUG-31 */}
         <KartuAngka
           href="/admin/bahan"
           judul="Stok kritis"
           angka={`${formatAngka(stokKritis.jumlah)} bahan`}
-          keterangan="Stok saat ini sama dengan atau di bawah stok minimum."
+          keterangan="Stok tersedia (stok dikurangi kebutuhan pesanan terkonfirmasi) sama dengan atau di bawah minimum."
           perluTindakan={stokKritis.jumlah > 0}
         />
       </div>
@@ -239,6 +241,8 @@ export default async function HalamanDashboard() {
           </CardContent>
         </Card>
 
+        {/* [AI] prompt: "Perbaiki BUG-31 agar daftar stok kritis di dashboard memakai stok tersedia dengan aturan yang sama seperti halaman bahan baku, dengan perubahan sekecil mungkin, lalu jalankan tsc, lint, dan build." */}
+        {/*   Tugas 10 · Willy · BUG-31 */}
         <Card>
           <CardHeader>
             <CardTitle>Bahan stok kritis</CardTitle>
@@ -246,18 +250,19 @@ export default async function HalamanDashboard() {
               {stokKritis.jumlah > BATAS_DAFTAR_BAHAN
                 ? `${BATAS_DAFTAR_BAHAN} bahan paling kritis dari ${formatAngka(stokKritis.jumlah)}. `
                 : ''}
-              Bahan aktif yang stoknya sama dengan atau di bawah minimum.
+              Bahan aktif yang stok tersedianya (stok dikurangi kebutuhan pesanan terkonfirmasi) sama dengan atau di
+              bawah minimum.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {stokKritis.daftar.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Semua stok bahan aktif di atas minimum.</p>
+              <p className="text-sm text-muted-foreground">Semua stok tersedia bahan aktif di atas minimum.</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Bahan</TableHead>
-                    <TableHead className="text-right">Stok</TableHead>
+                    <TableHead className="text-right">Tersedia</TableHead>
                     <TableHead className="text-right">Minimum</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -266,7 +271,7 @@ export default async function HalamanDashboard() {
                     <TableRow key={bahan.idBahan}>
                       <TableCell className="whitespace-normal font-medium">{bahan.namaBahan}</TableCell>
                       <TableCell className="text-right tabular-nums text-destructive">
-                        {formatAngka(bahan.stokSaatIni)} {bahan.satuan}
+                        {formatAngka(bahan.tersedia)} {bahan.satuan}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatAngka(bahan.stokMinimum)} {bahan.satuan}
