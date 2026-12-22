@@ -241,7 +241,7 @@ Hasil uji ada di workbook `Tugas10_Kelompok4_Pengujian.xlsx` (lembar Kasus Uji, 
 | Hal | Hasil |
 | --- | --- |
 | Kasus uji | 45 kasus (TC-01 sampai TC-45), semuanya PASS pada putaran pertama |
-| Bug | 2 bug tercatat: BUG-30 (Minor, CSV laporan menumpuk di satu kolom pada Excel en-US), sudah Fixed lewat PR #41; BUG-31 (stok kritis di dashboard tidak sama dengan halaman bahan baku), diperbaiki lewat PR [isi], lihat [catatannya](docs/uji/tugas10-willy-bug31.md) |
+| Bug | 2 bug tercatat: BUG-30 (Minor, CSV laporan menumpuk di satu kolom pada Excel en-US), sudah Fixed lewat PR #41; BUG-31 (stok kritis di dashboard tidak sama dengan halaman bahan baku), diperbaiki lewat PR #44, lihat [catatannya](docs/uji/tugas10-willy-bug31.md) |
 | Regresi akhir | BUG-30, TC-29 (login), dan TC-45 (alur utama) PASS pada commit `4be0312` |
 | Uji kegunaan | 3 pengguna (P1 sampai P3), rata-rata skor SUS 73,3 (batas 68) |
 
