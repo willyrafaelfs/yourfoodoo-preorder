@@ -43,7 +43,7 @@ test: uji potong stok saat stok kurang
 | Konstanta | UPPER_SNAKE_CASE | `KUOTA_DEFAULT = 15` |
 | Komponen React | PascalCase, file kebab-case | `KartuKue` di `kartu-kue.tsx` |
 | Rute, folder | kebab-case | `app/admin/laporan/laba-bersih/page.tsx` |
-| Aturan bisnis | `ab-<nomor>-<nama>.ts` | `lib/aturan/ab-02-kuota.ts` |
+| Aturan bisnis | ditulis di modul pemiliknya, dengan kode aturan di komentar | `// AB-04` |
 | Kode dokumen | prefiks + tanggal + urut 3 digit | `YF-261114-004`, `PO-2611-003` |
 
 ## Menulis ke tabel milik orang lain

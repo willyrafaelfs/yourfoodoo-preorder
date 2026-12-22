@@ -58,7 +58,7 @@ src/
   lib/
     db/                        koneksi (index.ts), skema/ per modul, galat.ts
     util/                      format-rupiah, format-angka, waktu-wib, hasil-aksi
-    aturan/                    aturan bisnis ab-<nomor>-<nama>.ts (dipakai tahap berikutnya)
+    aturan/                    kosong; aturan bisnis ada di modul masing-masing
     auth.ts                    sesi login, wajibPeran(), wajibPeranApi()
   components/
     ui/                        komponen shadcn (hasil CLI)
