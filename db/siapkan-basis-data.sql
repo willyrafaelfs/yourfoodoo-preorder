@@ -37,4 +37,8 @@
 \ir sql/07_foto_kue.sql
 \echo '== 08 kuota 22 Des 2026 - 10 Jan 2027 =='
 \ir sql/08_kuota_desember.sql
+-- [AI] prompt: "Tambahkan kolom bukti di tabel pembayaran lewat skrip db/sql/09_bukti_transfer.sql yang aman dijalankan ulang, lalu buat bukti.ts untuk menyimpan, membaca, dan menghapus berkas bukti serta Route Handler /api/bukti/[kunci] yang hanya bisa dibuka admin dan pelanggan pemilik pesanan."
+--   Revisi dosen · Willy
+\echo '== 09 kolom bukti transfer =='
+\ir sql/09_bukti_transfer.sql
 \echo '== Selesai: basis data siap dipakai =='

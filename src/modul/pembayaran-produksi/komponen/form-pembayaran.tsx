@@ -19,13 +19,14 @@ import { LABEL_JENIS_PEMBAYARAN, NILAI_JENIS_PEMBAYARAN, skemaKodePesanan, skema
 //   Tugas 8 · Adelio
 type PropsFormPembayaran = {
   aksi: (state: HasilAksi, formData: FormData) => Promise<HasilAksi>;
+  kodeAwal: string; // kosong bila halaman dibuka tanpa ?kode=
 };
 
 // [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
 //   Tugas 8 · Adelio
 // Browser hanya memeriksa bentuk isian (skemaPembayaran). Cocok tidaknya dengan tagihan diputuskan server,
 // lalu pesannya ditampilkan di bawah isian yang salah.
-export function FormPembayaran({ aksi }: PropsFormPembayaran) {
+export function FormPembayaran({ aksi, kodeAwal }: PropsFormPembayaran) {
   const [state, aksiForm] = useActionState(aksi, HASIL_AWAL);
   const [galatBrowser, setGalatBrowser] = useState<HasilAksi['galat']>();
   const galat = galatBrowser ?? state.galat;
@@ -99,7 +100,7 @@ export function FormPembayaran({ aksi }: PropsFormPembayaran) {
         label="Kode pesanan"
         htmlFor="kodePesanan"
         wajib
-        petunjuk="Salin dari chat WhatsApp, misalnya YF-261114-004."
+        petunjuk="Salin dari detail pesanan, misalnya YF-261114-004."
         galat={galat?.kodePesanan}
       >
         {/* [AI] prompt: "Buat Route Handler GET /api/pesanan/[kode]/tagihan yang memakai wajibPeranApi dan ambilTagihanPesanan serta mengembalikan JSON dengan status 200, 400, 401, 403, 404, 422, atau 500, lalu sambungkan tombol Cek tagihan di form catat pembayaran agar mengisi data tanpa memuat ulang halaman." */}
@@ -111,7 +112,7 @@ export function FormPembayaran({ aksi }: PropsFormPembayaran) {
             required
             autoComplete="off"
             maxLength={20}
-            defaultValue={state.nilai?.kodePesanan}
+            defaultValue={state.nilai?.kodePesanan ?? kodeAwal}
             aria-invalid={!!galat?.kodePesanan}
             onChange={() => setTagihan(null)} // rincian di bawah milik kode sebelumnya
             className="w-56 font-mono uppercase"
