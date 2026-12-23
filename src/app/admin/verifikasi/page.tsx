@@ -26,7 +26,7 @@ export default async function HalamanVerifikasi({ searchParams }: PageProps<'/ad
     <>
       <JudulHalaman
         judul="Verifikasi Pembayaran"
-        deskripsi="Cocokkan laporan bayar dengan chat WhatsApp dan mutasi bank."
+        deskripsi="Cocokkan laporan bayar dengan bukti transfer dan mutasi bank."
         // [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
         //   Tugas 8 · Adelio
         aksi={

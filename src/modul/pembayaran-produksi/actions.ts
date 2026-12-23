@@ -414,7 +414,7 @@ function pastikanSesuaiTagihan(
 
 // [AI] prompt: "Buat halaman /admin/verifikasi/baru dan Server Action tambahPembayaran yang memvalidasi kode pesanan, jenis, dan nominal di server terhadap tagihan saat ini, lalu menyimpan pembayaran menunggu dan mengubah status pesanan lewat ubahStatusPesanan dalam satu transaksi."
 //   Tugas 8 · Adelio
-// Mencatat laporan bayar yang datang lewat WhatsApp. Pembayaran dan status pesanan disimpan dalam satu
+// Mencatat laporan bayar tunai, atau dari pelanggan yang tidak bisa mengunggah bukti. Pembayaran dan status pesanan disimpan dalam satu
 // transaksi: bila salah satu gagal, keduanya batal.
 export async function tambahPembayaran(_stateSebelum: HasilAksi, formData: FormData): Promise<HasilAksi> {
   await wajibPeran('admin'); // di luar try/catch karena redirect() melempar error khusus
@@ -586,12 +586,17 @@ export async function verifikasiPembayaran(
 //   Tugas 8 · Adelio
 // Hanya untuk laporan salah input yang masih menunggu. Pembayaran yang sudah diverifikasi adalah catatan uang,
 // jadi tidak boleh hilang.
+// [AI] prompt: "Tampilkan gambar bukti transfer di komponen RincianPembayaran dengan tautan ukuran penuh, hapus berkasnya saat laporan dihapus admin, dan sesuaikan teks halaman verifikasi yang masih menyebut bukti dikirim lewat WhatsApp."
+//   Revisi dosen · Willy
+// Berkas buktinya ikut dihapus, tetapi SETELAH transaksi berhasil: bila transaksi batal, laporan masih ada
+// dan gambarnya masih dibutuhkan.
 export async function hapusPembayaran(idPembayaran: number): Promise<HasilAksi> {
   await wajibPeran('admin');
 
   const id = ubahKeIdPembayaran(idPembayaran);
   if (id === null) return { berhasil: false, pesan: 'Data pembayaran tidak ditemukan.' };
 
+  let bukti: string | null = null;
   try {
     await db.transaction(async (tx) => {
       const laporan = await kunciPembayaran(tx, id);
@@ -601,13 +606,19 @@ export async function hapusPembayaran(idPembayaran: number): Promise<HasilAksi> 
           'Pembayaran yang sudah diverifikasi tidak bisa dihapus.',
         );
       }
-      // Setara SQL: DELETE FROM pembayaran WHERE id_pembayaran = $1;
-      await tx.delete(pembayaran).where(eq(pembayaran.idPembayaran, id));
+      // Setara SQL: DELETE FROM pembayaran WHERE id_pembayaran = $1 RETURNING bukti;
+      const [terhapus] = await tx
+        .delete(pembayaran)
+        .where(eq(pembayaran.idPembayaran, id))
+        .returning({ bukti: pembayaran.bukti });
+      bukti = terhapus.bukti;
       await kembalikanPesanan(tx, laporan);
     });
   } catch (e) {
     return { berhasil: false, pesan: terjemahkanGalatDb(e) };
   }
+
+  await hapusBukti(bukti);
 
   // Tidak redirect: hasilnya ditampilkan TombolHapus lewat toast.
   revalidatePath('/admin/verifikasi');

@@ -99,7 +99,7 @@ export function FormPembayaran({ aksi }: PropsFormPembayaran) {
         label="Kode pesanan"
         htmlFor="kodePesanan"
         wajib
-        petunjuk="Salin dari chat WhatsApp, misalnya YF-261114-004."
+        petunjuk="Salin dari detail pesanan, misalnya YF-261114-004."
         galat={galat?.kodePesanan}
       >
         {/* [AI] prompt: "Buat Route Handler GET /api/pesanan/[kode]/tagihan yang memakai wajibPeranApi dan ambilTagihanPesanan serta mengembalikan JSON dengan status 200, 400, 401, 403, 404, 422, atau 500, lalu sambungkan tombol Cek tagihan di form catat pembayaran agar mengisi data tanpa memuat ulang halaman." */}

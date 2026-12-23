@@ -25,7 +25,9 @@ type PropsRincianPembayaran = {
 
 // [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
 //   Tugas 8 · Adelio
-// Angka yang perlu dicocokkan admin dengan bukti WhatsApp dan mutasi bank, di satu tempat.
+// [AI] prompt: "Tampilkan gambar bukti transfer di komponen RincianPembayaran dengan tautan ukuran penuh, hapus berkasnya saat laporan dihapus admin, dan sesuaikan teks halaman verifikasi yang masih menyebut bukti dikirim lewat WhatsApp."
+//   Revisi dosen · Willy
+// Angka yang perlu dicocokkan admin dengan bukti transfer dan mutasi bank, di satu tempat.
 export function RincianPembayaran({ bayar, pesanan }: PropsRincianPembayaran) {
   return (
     <div className="mb-6 grid max-w-3xl gap-4 text-sm md:grid-cols-2">
@@ -67,6 +69,30 @@ export function RincianPembayaran({ bayar, pesanan }: PropsRincianPembayaran) {
           <Baris label="Total">{formatRupiah(pesanan.total)}</Baris>
           <Baris label="Sudah diterima">{formatRupiah(pesanan.sudahDibayar)}</Baris>
         </dl>
+      </section>
+
+      {/* [AI] prompt: "Tampilkan gambar bukti transfer di komponen RincianPembayaran dengan tautan ukuran penuh, hapus berkasnya saat laporan dihapus admin, dan sesuaikan teks halaman verifikasi yang masih menyebut bukti dikirim lewat WhatsApp." */}
+      {/*   Revisi dosen · Willy */}
+      <section className="rounded-lg border p-4 md:col-span-2">
+        <h2 className="mb-2 font-semibold">Bukti transfer</h2>
+        {bayar.bukti ? (
+          <div className="grid justify-items-start gap-2">
+            {/* <img> biasa, bukan next/image: pengoptimal gambar Next.js tidak membawa cookie sesi, sehingga
+                /api/bukti akan menolaknya. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`/api/bukti/${bayar.bukti}`}
+              alt={`Bukti transfer pesanan ${bayar.kodePesanan}`}
+              className="max-h-96 max-w-full rounded-md border"
+            />
+            <a href={`/api/bukti/${bayar.bukti}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+              Buka ukuran penuh
+            </a>
+            <p className="text-muted-foreground">Gambar bisa disunting, jadi tetap cocokkan dengan mutasi bank.</p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">Tidak ada bukti yang diunggah.</p>
+        )}
       </section>
     </div>
   );

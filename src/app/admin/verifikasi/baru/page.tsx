@@ -16,7 +16,7 @@ export default async function HalamanCatatPembayaran() {
     <>
       <JudulHalaman
         judul="Catat laporan bayar"
-        deskripsi="Untuk bukti transfer yang dikirim pelanggan lewat WhatsApp. Setelah disimpan, laporan masuk ke antrean verifikasi."
+        deskripsi="Untuk pembayaran tunai, atau bila pelanggan tidak bisa mengunggah bukti. Setelah disimpan, laporan masuk ke antrean verifikasi."
       />
       <FormPembayaran aksi={tambahPembayaran} />
     </>

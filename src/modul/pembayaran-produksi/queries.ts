@@ -335,6 +335,9 @@ export async function ambilPembayaranById(idPembayaran: number) {
       statusVerifikasi: pembayaran.statusVerifikasi,
       waktuVerifikasi: pembayaran.waktuVerifikasi,
       catatan: pembayaran.catatan,
+      // [AI] prompt: "Tampilkan gambar bukti transfer di komponen RincianPembayaran dengan tautan ukuran penuh, hapus berkasnya saat laporan dihapus admin, dan sesuaikan teks halaman verifikasi yang masih menyebut bukti dikirim lewat WhatsApp."
+      //   Revisi dosen · Willy
+      bukti: pembayaran.bukti,
       namaPemverifikasi: pengguna.nama,
     })
     .from(pembayaran)
