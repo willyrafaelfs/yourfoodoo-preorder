@@ -287,7 +287,10 @@ export function tentukanFilterVerifikasi(statusDariUrl: string | string[] | unde
 //   JOIN kuota_harian k ON ps.id_kuota = k.id_kuota
 //   JOIN pengguna pelanggan ON ps.id_pelanggan = pelanggan.id_pengguna
 //   LEFT JOIN pengguna pemverifikasi ON b.diverifikasi_oleh = pemverifikasi.id_pengguna
-//   [WHERE b.status_verifikasi = $1] ORDER BY b.waktu_lapor;
+//   [WHERE b.status_verifikasi = $1] ORDER BY b.waktu_lapor DESC, b.id_pembayaran DESC;
+// [AI] prompt: "Ubah urutan daftar verifikasi pembayaran dan daftar pesanan admin agar yang terbaru selalu paling atas, tampilkan waktu yang menjadi dasar urutannya, dan jangan mengubah urutan jadwal produksi dapur."
+//   Revisi dosen · Willy
+// Semua filter, termasuk "Menunggu", menampilkan laporan terbaru paling atas.
 export async function ambilDaftarPembayaran(status: FilterStatusVerifikasi) {
   // Tabel pengguna dipakai dua kali dengan arti berbeda, jadi masing-masing diberi nama sendiri.
   const pelanggan = alias(pengguna, 'pelanggan');
@@ -313,11 +316,7 @@ export async function ambilDaftarPembayaran(status: FilterStatusVerifikasi) {
     // LEFT JOIN: laporan yang masih menunggu belum punya pemverifikasi, tetapi tetap harus tampil.
     .leftJoin(pemverifikasi, eq(pembayaran.diverifikasiOleh, pemverifikasi.idPengguna))
     .where(status === 'semua' ? undefined : eq(pembayaran.statusVerifikasi, status))
-    .orderBy(
-      // Antrean: yang melapor lebih dulu dilayani lebih dulu. Daftar lain adalah riwayat: terbaru di atas.
-      status === 'menunggu' ? asc(pembayaran.waktuLapor) : desc(pembayaran.waktuLapor),
-      desc(pembayaran.idPembayaran),
-    );
+    .orderBy(desc(pembayaran.waktuLapor), desc(pembayaran.idPembayaran));
 }
 
 // [AI] prompt: "Buat halaman /admin/verifikasi/[id] dengan pilihan terima atau tolak beserta catatan, Server Action verifikasiPembayaran yang mengubah status pembayaran dan pesanan dalam satu transaksi, serta aksi hapus untuk laporan yang masih menunggu."
@@ -431,13 +430,17 @@ export function tentukanFilterPesanan(tanggalDariUrl?: string | string[], status
 
 // [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
 //   Tugas 9 · Adelio
-// Daftar pesanan untuk admin, diurutkan menurut tanggal ambil/kirim. Pesanan yang belum dibayar dan sudah lewat batas
+// Daftar pesanan untuk admin. Pesanan yang belum dibayar dan sudah lewat batas
 // bayar tidak ditampilkan, karena slot kuotanya sudah dilepas (AB-02, AB-04).
 export async function ambilDaftarPesananAdmin(filter: ReturnType<typeof tentukanFilterPesanan>) {
   // Setara SQL: SELECT ps.*, u.nama, k.tanggal, string_agg(...) FROM pesanan ps
   //   JOIN pengguna u ... JOIN kuota_harian k ... JOIN detail_pesanan d ... JOIN kue ...
   //   WHERE k.tanggal BETWEEN $1 AND $2 AND (ps.status_pesanan <> 'menunggu_pembayaran' OR ps.batas_bayar > now())
-  //   [AND ps.status_pesanan = $3] GROUP BY ps.id_pesanan, u.nama, k.tanggal ORDER BY k.tanggal, ps.waktu_pesan;
+  //   [AND ps.status_pesanan = $3] GROUP BY ps.id_pesanan, u.nama, k.tanggal
+  //   ORDER BY ps.waktu_pesan DESC, ps.id_pesanan DESC;
+  // [AI] prompt: "Ubah urutan daftar verifikasi pembayaran dan daftar pesanan admin agar yang terbaru selalu paling atas, tampilkan waktu yang menjadi dasar urutannya, dan jangan mengubah urutan jadwal produksi dapur."
+  //   Revisi dosen · Willy
+  // Urutannya menurut waktu pesan (terbaru di atas); rentang tanggal ambil/kirim tetap menentukan isi daftar.
   const syarat: SQL[] = [
     sql`${kuotaHarian.tanggal} BETWEEN ${filter.awal} AND ${filter.akhir}`,
     or(ne(pesanan.statusPesanan, 'menunggu_pembayaran'), gt(pesanan.batasBayar, sql`now()`)) as SQL,
@@ -448,6 +451,9 @@ export async function ambilDaftarPesananAdmin(filter: ReturnType<typeof tentukan
     .select({
       kodePesanan: pesanan.kodePesanan,
       tanggal: kuotaHarian.tanggal,
+      // [AI] prompt: "Ubah urutan daftar verifikasi pembayaran dan daftar pesanan admin agar yang terbaru selalu paling atas, tampilkan waktu yang menjadi dasar urutannya, dan jangan mengubah urutan jadwal produksi dapur."
+      //   Revisi dosen · Willy
+      waktuPesan: pesanan.waktuPesan,
       namaPelanggan: pengguna.nama,
       metodeTerima: pesanan.metodeTerima,
       total: pesanan.total,
@@ -462,7 +468,7 @@ export async function ambilDaftarPesananAdmin(filter: ReturnType<typeof tentukan
     .innerJoin(kue, eq(detailPesanan.idKue, kue.idKue))
     .where(and(...syarat))
     .groupBy(pesanan.idPesanan, pengguna.nama, kuotaHarian.tanggal)
-    .orderBy(asc(kuotaHarian.tanggal), asc(pesanan.waktuPesan), asc(pesanan.idPesanan));
+    .orderBy(desc(pesanan.waktuPesan), desc(pesanan.idPesanan));
 }
 
 // [AI] prompt: "Buat halaman /admin/pesanan dengan filter tanggal ambil atau kirim dan status yang tidak menampilkan pesanan belum bayar yang sudah kedaluwarsa, serta halaman detail /admin/pesanan/[kode] berisi rincian kue, pelanggan, alamat, dan riwayat pembayaran."
