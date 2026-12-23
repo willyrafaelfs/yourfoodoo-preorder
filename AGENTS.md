@@ -21,7 +21,7 @@ Pola satu fitur CRUD (daftar, tambah, ubah, hapus) ada di `docs/POLA-CRUD.md`.
 | Drizzle ORM + drizzle-kit | 0.45 / 0.31, driver `pg` | |
 | PostgreSQL | 18 (lokal, `yourfoodoo_dev`) | belum dipasang di hosting |
 
-Login email + password memakai session di server (tabel `sesi`), bukan Auth.js; lihat bagian 8. Login Google pelanggan (Tugas 9) juga memakai tabel `sesi`, tanpa Auth.js.
+Login email + password memakai session di server (tabel `sesi`), bukan Auth.js; lihat bagian 8. Login Google (Tugas 9 untuk pelanggan; revisi dosen juga untuk admin dan staf) memakai tabel `sesi` yang sama, tanpa Auth.js.
 
 **Next.js 16** (bisa berbeda dari data latihmu):
 - `params` dan `searchParams` pada page/layout adalah **Promise** → `const { id } = await params;`
@@ -91,7 +91,7 @@ File hasil generator (create-next-app, shadcn CLI, drizzle-kit pull) diberi satu
 
 ## 5. Larangan
 
-- Membuat, mengubah, atau menghapus tabel/kolom/constraint. Basis data Tugas 6 adalah sumber kebenaran.
+- Membuat, mengubah, atau menghapus tabel/kolom/constraint. Basis data Tugas 6 adalah sumber kebenaran (ditambah skrip `db/sql/06`, `07`, dan `09`).
 - Menjalankan drizzle-kit selain `pull` (`push`, `generate`, `migrate` dilarang).
 - Menulis rahasia (password, URL basis data, kunci) ke file mana pun selain `.env.local`; membaca atau menampilkan isi `.env.local`.
 - Data tulis tangan di kode: semua data (kue, bahan, supplier, harga, dsb.) dibaca dari basis data.
@@ -114,7 +114,7 @@ File hasil generator (create-next-app, shadcn CLI, drizzle-kit pull) diberi satu
 ## 7. Tampilan
 
 - Seluruh teks UI berbahasa Indonesia, kalimat biasa (bukan HURUF BESAR semua).
-- Pakai komponen di `src/components/umum` (`JudulHalaman`, `PesanHalaman`, `KolomForm`, `Pilihan`, `TombolSimpan`, `TombolHapus`, `BadgeStatusAktif`, `BarisKosong`) dan `src/components/ui`; jangan membuat ulang per modul.
+- Pakai komponen di `src/components/umum` (`JudulHalaman`, `PesanHalaman`, `KolomForm`, `Pilihan`, `TombolSimpan`, `TombolHapus`, `BadgeStatusAktif`, `BarisKosong`, `DialogDetail`) dan `src/components/ui`; jangan membuat ulang per modul.
 - Warna hanya lewat token tema (`bg-primary`, `text-muted-foreground`, `text-destructive`, `bg-sukses-latar`, ...), bukan kode warna di komponen.
 - Uang dengan `formatRupiah`, jumlah bahan dengan `formatAngka`, tanggal dengan `formatTanggal`, waktu dengan `formatWaktu`, hari ini dengan `hariIniWIB()`.
 - Halaman dapur dirancang untuk HP (tombol besar); halaman admin harus tetap rapi di layar HP.
@@ -130,12 +130,15 @@ Sesi disimpan di tabel `sesi`; cookie `yf_sesi` hanya berisi token acak. Semua f
 | **Setiap** Server Action | `await wajibPeran('admin')` | sama |
 | Route Handler (`route.ts`) | `await wajibPeranApi('admin')` | Response JSON 401 atau 403 |
 | Layout (hanya menampilkan nama) | `await ambilPenggunaMasuk()` | `null` |
-| Halaman/aksi pelanggan tanpa syarat profil (`/pesanan`) | `await wajibPeran('pelanggan')` | redirect ke `/masuk` atau `/tidak-berhak` |
-| Halaman/aksi pelanggan yang butuh no_hp dan alamat (`/checkout`, kirim bukti) | `await wajibPelangganLengkap('/checkout')` | sama, atau ke `/profil?lanjut=...` bila profil belum lengkap |
+| Halaman/aksi pelanggan tanpa syarat profil (`/pesanan`, invoice) | `await wajibPeran('pelanggan')` | redirect ke `/masuk` atau `/tidak-berhak` |
+| Halaman/aksi pelanggan yang butuh no_hp dan alamat (`/checkout`, unggah bukti) | `await wajibPelangganLengkap('/checkout')` | sama, atau ke `/profil?lanjut=...` bila profil belum lengkap |
 
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
-Pelanggan masuk dengan Google (`src/app/api/auth/google/**`, tanpa Auth.js) dan memakai tabel `sesi` yang sama.
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
+Login Google (`src/app/api/auth/google/**`) dipakai semua peran; akun yang dibuat otomatis selalu pelanggan.
+Bukti transfer dibuka hanya lewat `/api/bukti/[kunci]` (admin atau pelanggan pemiliknya), bukan `/api/foto` yang publik.
 Galat di Route Handler dicatat dengan `catatGalat(konteks, e)` dari `src/lib/log.ts`, bukan `console.error`.
 
 - Panggil di baris **paling atas**, sebelum membaca data dan **di luar `try/catch`** (`redirect()` melempar error khusus).

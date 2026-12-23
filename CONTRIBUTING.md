@@ -66,7 +66,9 @@ stok masuk dan negatif untuk stok keluar.
 <!-- [AI] prompt: "Buat wajibPeran dan wajibPeranApi sesuai kontrak, proxy.ts yang menyaring /admin dan /dapur tanpa cookie sesi, halaman /tidak-berhak, tombol keluar dan nama pengguna di layout, lalu pasang wajibPeran di setiap halaman dan aksi modul Pengeluaran." · Tugas 8 · Willy -->
 ## Autentikasi dan hak akses
 
-Sebelum memakai, jalankan `db/sql/06_sesi.sql` di basis data lokalmu dan `npm install`.
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
+Sebelum memakai, jalankan `db/sql/06_sesi.sql` dan `db/sql/09_bukti_transfer.sql` di basis data lokalmu, lalu `npm install`.
 Setiap halaman dan setiap Server Action di `/admin` dan `/dapur` wajib mengecek peran sendiri, di baris paling atas.
 
 Halaman (`page.tsx`):
@@ -107,7 +109,7 @@ export async function GET() {
 
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
-Halaman dan aksi pelanggan (Tugas 9). Pelanggan masuk dengan Google; akunnya dibuat otomatis tanpa nomor
+Halaman dan aksi pelanggan (Tugas 9). Pelanggan masuk dengan Google (admin dan staf juga bisa); akun pelanggan dibuat otomatis tanpa nomor
 WhatsApp dan alamat, jadi pilih penjaga sesuai kebutuhan halaman:
 
 ```tsx
@@ -116,7 +118,7 @@ import { wajibPeran, wajibPelangganLengkap } from '@/lib/auth';
 // Cukup login sebagai pelanggan, misalnya /pesanan
 const pelanggan = await wajibPeran('pelanggan');
 
-// Butuh no_hp dan alamat, misalnya /checkout dan kirim bukti bayar.
+// Butuh no_hp dan alamat, misalnya /checkout dan unggah bukti bayar.
 // Tanpa sesi → /masuk?lanjut=/checkout; bukan pelanggan → /tidak-berhak;
 // profil belum lengkap → /profil?lanjut=/checkout (setelah disimpan kembali ke /checkout).
 const pemesan = await wajibPelangganLengkap('/checkout');
