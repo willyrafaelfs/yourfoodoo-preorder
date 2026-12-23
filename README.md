@@ -19,6 +19,8 @@ Rancangan yang menjadi acuan: **Tugas 5 — Rancangan Final** (salinannya di `do
      Tugas 9 · Willy -->
 <!-- [AI] prompt: "Perbaiki bagian Stack dan Branch di README agar sesuai dengan kode sekarang, dengan membedakan rencana Tugas 5 dan yang benar-benar dipakai, lalu cocokkan setiap versi dengan package.json."
      Serah-terima · Willy -->
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
 ## Teknologi yang dipakai
 
 | Bagian | Teknologi dan versi |
@@ -28,14 +30,15 @@ Rancangan yang menjadi acuan: **Tugas 5 — Rancangan Final** (salinannya di `do
 | Tampilan | Tailwind CSS 4.3, shadcn/ui |
 | Validasi | Zod 4 |
 | Basis data | PostgreSQL 18 lokal, Drizzle ORM 0.45 dan drizzle-kit 0.31, driver `pg` 8 |
-| Login | `bcryptjs` 3 untuk admin dan staf, Google OAuth untuk pelanggan, sesi di tabel `sesi` |
+| Login | Google OAuth untuk semua peran; `bcryptjs` 3 untuk login email dan password admin dan staf; sesi di tabel `sesi` |
 | Foto kue | Folder lokal `storage/unggahan/kue` |
+| Bukti transfer | Folder lokal `storage/unggahan/bukti`, hanya bisa dibuka admin dan pelanggan pemiliknya |
 
 Sebagian rencana di Tugas 5 berubah saat sistem dibangun:
 
 | Rencana Tugas 5 | Kondisi akhir | Alasan |
 | --- | --- | --- |
-| Login dengan Auth.js v5 | Login ditulis sendiri: `bcryptjs` untuk admin dan staf, Google OAuth lewat `fetch` (Authorization Code + PKCE) untuk pelanggan. Lihat [Login Google pelanggan](#login-google-pelanggan). | Tugas 8 mensyaratkan sesi di server. Semua peran memakai tabel `sesi` yang sama, sehingga mekanisme sesinya hanya satu. |
+| Login dengan Auth.js v5 | Login ditulis sendiri: Google OAuth lewat `fetch` (Authorization Code + PKCE) untuk semua peran, ditambah email dan password (`bcryptjs`) untuk admin dan staf. Lihat [Login Google](#login-google). | Tugas 8 mensyaratkan sesi di server. Semua peran memakai tabel `sesi` yang sama, sehingga mekanisme sesinya hanya satu. |
 | Foto di Netlify Blobs | Foto di `storage/unggahan/kue`; nama berkas dan metadatanya di tabel `kue` | Tugas 8 mensyaratkan foto disimpan di folder unggahan. |
 | PostgreSQL 18 di Neon | PostgreSQL 18 di komputer lokal | Sistem dijalankan lokal, jadi basis data di internet belum diperlukan. |
 | Aplikasi di Netlify | Aplikasi dijalankan di komputer lokal | Sistem belum dipasang di hosting. |
@@ -50,6 +53,21 @@ Mengganti versi mayor atau teknologi harus seizin dosen pengampu.
 - `fix/<topik>` dan `docs/<topik>` — perbaikan bug dan dokumentasi, digabung ke `dev` lewat pull request.
 
 Aturan commit, penamaan, dan komentar AI ada di [CONTRIBUTING.md](CONTRIBUTING.md).
+
+<!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
+     Tugas 9 · Willy -->
+## Revisi dosen
+
+Perubahan sesudah versi serah-terima, dari revisi tertulis dosen (23 Desember 2026). Daftar ujinya ada di
+[docs/uji/revisi-dosen.md](docs/uji/revisi-dosen.md).
+
+| Revisi | Di sistem |
+| --- | --- |
+| Satu cara masuk untuk semua akun | Satu form di `/masuk`; admin dan staf juga bisa masuk dengan Google bila emailnya terdaftar |
+| Data terbaru paling atas | Daftar verifikasi pembayaran dan pesanan admin |
+| Rekening dan unggah bukti | Kartu pembayaran di detail pesanan; bukti diunggah di sistem dan tampil di halaman verifikasi |
+| Detail lewat pop-up | `/admin/pesanan` dan `/admin/verifikasi`; kode pesanan terisi otomatis di form Catat laporan bayar |
+| Dokumen bukti pembayaran | Invoice di `/pesanan/[kode]/invoice`, bisa dicetak atau disimpan sebagai PDF |
 
 <!-- [AI] prompt: "Perbarui README dengan variabel lingkungan Google OAuth, cara membuat OAuth Client untuk localhost, akun uji pelanggan, dan bagian Putaran integrasi berisi lima putaran beserta integratornya, lalu jalankan lint dan build."
      Tugas 9 · Willy -->
@@ -169,12 +187,13 @@ diketik), lalu Enter. Skrip `db/siapkan-basis-data.sql` menjalankan berurutan:
 | `06_sesi.sql` | tabel `sesi` untuk login |
 | `07_foto_kue.sql` | kolom foto di tabel `kue` |
 | `08_kuota_desember.sql` | kuota 15 pesanan per hari untuk 22 Desember 2026 sampai 10 Januari 2027 |
+| `09_bukti_transfer.sql` | kolom `bukti` di tabel `pembayaran` (revisi dosen) |
 
 Berhasil bila baris terakhir berbunyi `== Selesai: basis data siap dipakai ==`. Skrip berhenti pada galat
 pertama. Karena `00_reset.sql` menghapus semua tabel, menjalankan skrip ini lagi akan mengembalikan isi basis
 data ke data awal. Bila basis data lamamu ingin disimpan, jalankan hanya skrip yang belum pernah dijalankan,
-misalnya `psql -U postgres -d yourfoodoo_dev -f db/sql/08_kuota_desember.sql` (`06`, `07`, dan `08` aman
-dijalankan ulang). `db/sql/05_uji_integritas.sql` tidak ikut karena berisi uji constraint yang sengaja gagal
+misalnya `psql -U postgres -d yourfoodoo_dev -f db/sql/09_bukti_transfer.sql` (`06`, `07`, `08`, dan `09` aman
+dijalankan ulang). Basis data yang dibuat sebelum revisi dosen **wajib** dijalankan `09`, bila tidak unggah bukti gagal. `db/sql/05_uji_integritas.sql` tidak ikut karena berisi uji constraint yang sengaja gagal
 dan menambah pesanan uji.
 
 ### 4. Isi `.env.local`
@@ -192,7 +211,7 @@ DATABASE_URL=postgresql://postgres:PASSWORD_POSTGRES@localhost:5432/yourfoodoo_d
 
 Bila password mengandung karakter `@ # / : % ?`, tulis dalam kode URL: `@` → `%40`, `#` → `%23`,
 `/` → `%2F`, `:` → `%3A`, `%` → `%25`, `?` → `%3F`. Baris lain boleh dibiarkan kosong untuk mencoba admin
-dan dapur: `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` untuk login Google pelanggan, sedangkan
+dan dapur dengan email dan password: `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` untuk login Google, sedangkan
 `NOMOR_WA_TOKO` dan `REKENING_TOKO` untuk halaman tagihan pelanggan. File `.env.local` tidak pernah di-commit.
 
 ### 5. Jalankan aplikasi
@@ -211,18 +230,41 @@ riwayat_stok 95.
 
 <!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
      Serah-terima · Willy -->
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
 ### Akun uji
 
 | Role | Email | Halaman setelah masuk | Hak akses |
 | --- | --- | --- | --- |
-| Admin | `tian.sakara@yourfoodoo.id` | `/admin` | semua halaman `/admin`, melihat `/dapur` |
-| Staf dapur | `dewi.dapur@yourfoodoo.id`, `rahma.dapur@yourfoodoo.id` | `/dapur` | `/dapur`; membuka `/admin` diarahkan ke `/tidak-berhak` |
+| Admin | `acctestting1@gmail.com` | `/admin` | semua halaman `/admin`, melihat `/dapur` |
+| Staf dapur | `acctestting2@gmail.com`, `rahma.dapur@yourfoodoo.id` | `/dapur` | `/dapur`; membuka `/admin` diarahkan ke `/tidak-berhak` |
 | Pelanggan | akun Google apa pun, tanpa didaftarkan dulu | `/` | halaman pelanggan; akun pelanggan dibuat otomatis saat pertama login |
 
 Password akun admin dan staf **tidak disimpan di repo**; password itu diserahkan lewat berkas akun uji yang
-terpisah dari repo. Admin dan staf dapur bisa dicoba tanpa kredensial Google. Login pelanggan membutuhkan `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local` (lihat
-[Login Google pelanggan](#login-google-pelanggan)). Agar halaman tagihan pelanggan menampilkan nomor WhatsApp
-dan rekening toko, isi juga `NOMOR_WA_TOKO` dan `REKENING_TOKO` di `.env.local`.
+terpisah dari repo. Kedua akun Gmail di atas adalah akun uji dan bisa dipakai masuk dengan Google; akun
+`rahma.dapur@yourfoodoo.id` hanya dengan email dan password. Admin dan staf bisa dicoba tanpa kredensial Google
+lewat email dan password. Login Google (termasuk semua login pelanggan) membutuhkan `AUTH_GOOGLE_ID` dan
+`AUTH_GOOGLE_SECRET` di `.env.local` (lihat [Login Google](#login-google)). Agar halaman tagihan pelanggan
+menampilkan nomor WhatsApp dan rekening toko, isi juga `NOMOR_WA_TOKO` dan `REKENING_TOKO` di `.env.local`.
+
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
+### Mengganti akun untuk operasional
+
+Sebelum dipakai toko, akun uji diganti dengan akun milik toko:
+
+1. Masuk sebagai admin, buka **Akun staf**, lalu **Ubah** pada akun admin.
+2. Ganti email dengan Gmail pemilik toko dan isi **password baru** beserta konfirmasinya, lalu simpan. Karena
+   email dan password akun sendiri berubah, semua sesinya dihapus dan kamu diminta masuk lagi.
+3. Pemilik toko membuka `/masuk` lalu **Masuk dengan Google** memakai Gmail itu. Akun Google terhubung saat
+   pertama kali dipakai.
+4. Ganti akun staf dengan cara yang sama. Akun yang tidak dipakai ditekan **Nonaktifkan**.
+5. Di `.env.local`, ganti `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `NOMOR_WA_TOKO`, dan `REKENING_TOKO` dengan
+   milik toko, lalu jalankan ulang aplikasi.
+
+Gmail baru **tidak boleh sudah terdaftar**, termasuk sebagai pelanggan (pernah dipakai masuk dengan Google).
+Bila sudah, form menolak dengan pesan "Email sudah dipakai akun lain." Admin aktif terakhir tidak bisa
+dinonaktifkan atau diubah perannya.
 
 ### Masalah umum
 
@@ -232,6 +274,7 @@ dan rekening toko, isi juga `NOMOR_WA_TOKO` dan `REKENING_TOKO` di `.env.local`.
 | `psql : The term 'psql' is not recognized ...` (juga untuk `createdb`) | folder `bin` PostgreSQL belum ada di PATH | Jalankan `$env:Path += ";C:\Program Files\PostgreSQL\18\bin"` atau tambahkan secara permanen (langkah 1). |
 | `FATAL: password authentication failed for user "postgres"` saat `createdb` atau `psql` | password yang diketik salah | Ketik password user `postgres` yang dibuat saat memasang PostgreSQL. |
 | Halaman masuk menampilkan **Terjadi kesalahan pada server. Silakan coba lagi.** | `DATABASE_URL` keliru; penyebab pastinya tertulis di terminal `npm run dev`: `password authentication failed` (password salah), `database "..." does not exist` (nama basis data salah), atau `ECONNREFUSED` (port salah atau PostgreSQL tidak berjalan) | Perbaiki `DATABASE_URL` di `.env.local` (perhatikan kode URL untuk karakter khusus), lalu hentikan dengan `Ctrl+C` dan jalankan lagi `npm run dev`. |
+| Mengirim bukti transfer menampilkan **terjadi kesalahan pada server** | basis data lama belum punya kolom `pembayaran.bukti` | Jalankan `psql -U postgres -d yourfoodoo_dev -f db/sql/09_bukti_transfer.sql`. |
 | Tombol Google menampilkan **Login Google belum bisa dipakai** dan terminal mencatat `AUTH_GOOGLE_ID atau AUTH_GOOGLE_SECRET belum diisi di .env.local` | kredensial Google OAuth belum diisi | Isi `AUTH_GOOGLE_ID` dan `AUTH_GOOGLE_SECRET` di `.env.local`, lalu jalankan ulang `npm run dev`. |
 
 Perintah lain: `npm run lint`, `npm run build`, `npm run db:studio` (melihat isi tabel).
@@ -263,6 +306,8 @@ Hasil uji ada di workbook `Tugas10_Kelompok4_Pengujian.xlsx` (lembar Kasus Uji, 
 
 <!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
      Serah-terima · Willy -->
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
 ## Batasan yang diketahui
 
 Tidak ada bug berstatus Open di Bug Log. Batasan di bawah diketahui dan belum diperbaiki:
@@ -273,7 +318,10 @@ Tidak ada bug berstatus Open di Bug Log. Batasan di bawah diketahui dan belum di
 | Login Google hanya di localhost | Login Google hanya berjalan di `http://localhost:3000`, karena hanya alamat itu yang didaftarkan. |
 | Takaran resep masih perkiraan | Takaran resep di data contoh adalah perkiraan tim, belum takaran dari buku resep klien. Kebutuhan bahan dan saran beli mengikuti angka itu. |
 | Sisa kuota tidak dimuat ulang | Bila checkout ditolak karena kuota penuh atau tanggal ditutup, pesan galat tampil tetapi sisa kuota di layar masih angka lama. Muat ulang halaman untuk melihat sisa terbaru. |
-| WhatsApp dan transfer di luar sistem | Tombol kirim bukti hanya membuka `wa.me`; sistem tidak mengirim pesan dan tidak membaca mutasi bank. Admin memverifikasi pembayaran secara manual. |
+| Transfer di luar sistem | Sistem tidak membaca mutasi bank. Gambar bukti bisa disunting, jadi admin tetap mencocokkannya dengan mutasi sebelum menerima. |
+| Bukti transfer | Hanya JPG, PNG, atau WEBP sampai 3 MB. Berkas disimpan di komputer yang menjalankan aplikasi dan tidak ikut git, jadi perlu dicadangkan sendiri. |
+| Tanpa notifikasi | Admin tidak diberi tahu saat bukti masuk; bukti dilihat dengan membuka halaman verifikasi. Tautan WhatsApp di detail pesanan hanya untuk menghubungi toko dan tidak mencatat apa pun. |
+| Invoice | Bukti pembayaran internal toko, bukan faktur pajak. PDF dibuat lewat dialog cetak browser. |
 | Nama bahan dibedakan huruf besar-kecil | `butter` dan `Butter` bisa tersimpan sebagai dua bahan karena batas unik `nama_bahan` di basis data membedakan huruf besar-kecil. Ditemukan saat uji eksplorasi dan belum dicatat sebagai bug. |
 | Pesan halaman tidak ditemukan | Halaman 404 masih menulis "halamannya masih dibangun oleh anggota tim". |
 | CSV di Excel en-US | Berkas memakai pemisah `;`, jadi perlu dibuka lewat **Data → From Text/CSV** (lihat [Membuka CSV laporan di Excel](#membuka-csv-laporan-di-excel)). |
@@ -283,10 +331,12 @@ Tidak ada bug berstatus Open di Bug Log. Batasan di bawah diketahui dan belum di
      Tugas 9 · Willy -->
 <!-- [AI] prompt: "Periksa bagian menjalankan, variabel lingkungan, akun uji, dan batasan di README baris demi baris terhadap kode, lalu perbaiki yang tidak cocok supaya orang luar bisa menjalankan sistem dari nol tanpa bertanya."
      Serah-terima · Willy -->
-## Login Google pelanggan
+<!-- [AI] prompt: "Siapkan basis data yourfoodoo_uji dari nol dengan skrip persiapan, jalankan tsc, lint, dan build, lalu perbarui README, AGENTS.md, dan CONTRIBUTING.md hanya di bagian yang tidak lagi sesuai dengan sistem, dan tulis daftar uji revisi di docs/uji/revisi-dosen.md dengan kolom hasil kosong."
+     Revisi dosen · Willy -->
+## Login Google
 
-Pelanggan masuk dengan akun Google; admin dan staf tetap memakai email dan password. Login admin dan dapur
-tetap berjalan walaupun variabel Google di bawah belum diisi.
+Semua peran bisa masuk dengan akun Google. Pelanggan hanya lewat Google; admin dan staf juga bisa memakai email
+dan password, yang tetap berjalan walaupun variabel Google di bawah belum diisi.
 
 ### Variabel lingkungan
 
@@ -329,6 +379,7 @@ Bila nanti dipasang di hosting, tambahkan `https://<domain-hosting>/api/auth/goo
 
 Tidak ada akun pelanggan tetap, dan README ini sengaja tidak memuat kredensial apa pun. **Setiap akun Google
 otomatis menjadi pelanggan saat pertama kali masuk**, kecuali yang emailnya dipakai akun admin atau staf.
+Google tidak pernah membuat akun admin atau staf; keduanya hanya dibuat di halaman **Akun staf**.
 
 1. Buka <http://localhost:3000/masuk> → **Masuk dengan Google** → pilih akun.
 2. Login pertama membuat baris baru di `pengguna` (peran `pelanggan`, nama dan email dari Google, `google_id`) dan
@@ -348,7 +399,9 @@ Hal yang perlu diketahui saat menguji:
 | Keadaan | Hasil |
 | --- | --- |
 | Email Google sama dengan pelanggan yang sudah ada (misalnya dari data contoh) | akun itu dihubungkan: `google_id`-nya diisi, tidak ada akun baru |
-| Email Google sama dengan akun admin atau staf | ditolak dengan pesan "Akun ini memakai login email dan password"; masuk lewat form email |
+| Email Google sama dengan akun admin atau staf yang aktif | masuk sesuai peran: admin ke `/admin`, staf ke `/dapur`; `google_id` diisi saat pertama kali |
+| Akun admin atau staf itu sudah terhubung ke akun Google lain | ditolak; hubungan lepas bila admin mengganti email akun itu |
+| Akun dinonaktifkan | ditolak dengan pesan "Akun ini sedang dinonaktifkan" |
 | Login dibatalkan di halaman Google | halaman "Login Google dibatalkan" dengan tautan kembali ke `/masuk` |
 | Tautan callback dibuka ulang atau `state` diubah | halaman "Permintaan login tidak sah atau sudah kedaluwarsa" (status 400) |
 
@@ -373,7 +426,7 @@ src/modul/     kode per modul: queries.ts, actions.ts, validasi.ts, komponen/
 src/lib/       kode bersama: koneksi dan skema basis data, sesi login, format angka dan tanggal
 db/sql/        skrip SQL pembuat tabel dan data awal, dijalankan lewat db/siapkan-basis-data.sql
 docs/          rancangan, wireframe, pola CRUD, dan catatan uji
-storage/       foto kue yang diunggah (unggahan/kue), tidak ikut di-commit
+storage/       foto kue (unggahan/kue) dan bukti transfer (unggahan/bukti), tidak ikut di-commit
 ```
 
 Aturan bisnis (kode `AB-...`) ditulis langsung di berkas tiap modul, terutama `queries.ts`, `actions.ts`, dan `validasi.ts`. Folder

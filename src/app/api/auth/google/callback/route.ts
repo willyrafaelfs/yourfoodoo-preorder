@@ -1,13 +1,13 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { NextRequest } from 'next/server';
-import { ambilLanjutAman, buatSesi } from '@/lib/auth';
+import { ambilBerandaPeran, ambilLanjutAman, buatSesi } from '@/lib/auth';
 import { catatGalat } from '@/lib/log';
 import {
   ambilProfilGoogle,
   ambilUrlCallback,
   bacaSimpananGoogle,
-  cariAtauBuatPelangganGoogle,
+  cariAtauBuatAkunGoogle,
   jawabanHalamanGalat,
   NAMA_COOKIE_GOOGLE,
   PATH_COOKIE_GOOGLE,
@@ -18,6 +18,9 @@ import {
 // GET /api/auth/google/callback?code=...&state=...  (dipanggil browser setelah pengguna setuju di Google)
 // Alur: cocokkan state → tukar code dengan profil → tolak email belum terverifikasi → cari/buat pelanggan
 //       → buat sesi → buka tujuan, atau /profil bila no_hp/alamat belum diisi.
+// [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+//   Revisi dosen · Willy
+// Sekarang admin dan staf juga lewat sini: mereka langsung ke /admin atau /dapur, tanpa pemeriksaan profil.
 export async function GET(request: NextRequest) {
   const parameter = request.nextUrl.searchParams;
   const cookieStore = await cookies();
@@ -47,7 +50,7 @@ export async function GET(request: NextRequest) {
       return jawabanHalamanGalat('Email akun Google ini belum terverifikasi. Silakan verifikasi email di Google dulu.', 403);
     }
 
-    const hasil = await cariAtauBuatPelangganGoogle(profil);
+    const hasil = await cariAtauBuatAkunGoogle(profil);
     if (!hasil.diterima) {
       return jawabanHalamanGalat(hasil.pesan, 403);
     }
@@ -56,7 +59,11 @@ export async function GET(request: NextRequest) {
     await buatSesi(hasil.idPengguna);
     // Isi cookie bisa diubah pemilik browser, jadi tujuannya diperiksa ulang.
     const lanjut = ambilLanjutAman(simpanan.lanjut);
-    tujuan = hasil.sudahLengkap ? lanjut : `/profil?lanjut=${encodeURIComponent(lanjut)}`;
+    // [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+    //   Revisi dosen · Willy
+    // ?lanjut= adalah halaman pelanggan (misalnya /checkout), jadi tidak dipakai untuk admin dan staf.
+    if (hasil.peran !== 'pelanggan') tujuan = ambilBerandaPeran(hasil.peran);
+    else tujuan = hasil.sudahLengkap ? lanjut : `/profil?lanjut=${encodeURIComponent(lanjut)}`;
   } catch (e) {
     // Detail (jawaban Google, galat basis data) hanya di log server.
     // [AI] prompt: "Tambahkan halaman error.tsx dan global-error.tsx yang menampilkan pesan ramah tanpa detail teknis, serta fungsi catatGalat di src/lib/log.ts yang mencatat detail galat dan konteksnya ke log server, lalu pakai di terjemahkanGalatDb dan Route Handler."

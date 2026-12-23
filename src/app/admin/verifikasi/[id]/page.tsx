@@ -33,7 +33,7 @@ export default async function HalamanVerifikasiPembayaran({ params }: PageProps<
     <>
       <JudulHalaman
         judul={`Pembayaran ${bayar.kodePesanan}`}
-        deskripsi="Cocokkan nominal dengan bukti di WhatsApp dan mutasi bank."
+        deskripsi="Cocokkan nominal dengan bukti transfer dan mutasi bank."
         aksi={
           <Button variant="outline" size="sm" asChild>
             <Link href="/admin/verifikasi">

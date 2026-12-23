@@ -22,6 +22,10 @@ export const pembayaran = pgTable("pembayaran", {
 	diverifikasiOleh: integer("diverifikasi_oleh"),
 	waktuVerifikasi: timestamp("waktu_verifikasi", { withTimezone: true }),
 	catatan: varchar({ length: 255 }),
+	// [AI] prompt: "Tambahkan kolom bukti di tabel pembayaran lewat skrip db/sql/09_bukti_transfer.sql yang aman dijalankan ulang, lalu buat bukti.ts untuk menyimpan, membaca, dan menghapus berkas bukti serta Route Handler /api/bukti/[kunci] yang hanya bisa dibuka admin dan pelanggan pemilik pesanan."
+	//   Revisi dosen · Willy
+	// Ditulis tangan mengikuti db/sql/09_bukti_transfer.sql.
+	bukti: varchar({ length: 255 }),
 }, (table) => [
 	foreignKey({
 			columns: [table.idPesanan],

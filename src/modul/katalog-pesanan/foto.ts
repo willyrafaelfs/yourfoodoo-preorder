@@ -28,7 +28,10 @@ export type MetadataFotoKue = {
 // [AI] prompt: "Tambahkan unggah foto pada form kue dengan whitelist ekstensi, pengecekan MIME dari isi berkas, batas 2 MB, dan nama acak, simpan path serta metadata di tabel kue, lalu buat Route Handler /api/foto/[kunci] untuk menampilkannya dengan aman."
 //   Tugas 8 · Jiyad
 // Memeriksa magic bytes dari isi berkas agar berkas bukan gambar yang diganti ekstensinya tetap ditolak.
-function deteksiTipeGambar(
+// [AI] prompt: "Tambahkan kolom bukti di tabel pembayaran lewat skrip db/sql/09_bukti_transfer.sql yang aman dijalankan ulang, lalu buat bukti.ts untuk menyimpan, membaca, dan menghapus berkas bukti serta Route Handler /api/bukti/[kunci] yang hanya bisa dibuka admin dan pelanggan pemilik pesanan."
+//   Revisi dosen · Willy
+// Diekspor agar unggah bukti transfer memakai pemeriksaan isi berkas yang sama.
+export function deteksiTipeGambar(
   buffer: Buffer,
 ): { mime: string; ekstensi: '.jpg' | '.png' | '.webp' } | null {
   if (

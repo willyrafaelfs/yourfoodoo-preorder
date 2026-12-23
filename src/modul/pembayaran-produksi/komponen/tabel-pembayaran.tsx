@@ -37,12 +37,13 @@ export function BadgeStatusVerifikasi({ status }: { status: StatusVerifikasi }) 
 type PropsTabelPembayaran = {
   daftar: Awaited<ReturnType<typeof ambilDaftarPembayaran>>;
   pesanKosong: string;
+  kueri: string; // filter yang sedang dipakai, dibawa serta oleh tautan pop-up
 };
 
 // [AI] prompt: "Buat query daftar pembayaran dengan pesanan, pelanggan, dan pemverifikasi, lalu halaman /admin/verifikasi sesuai wireframe W-09 dengan filter status verifikasi."
 //   Tugas 8 · Adelio
 // Di HP, kolom tambahan disembunyikan dan isinya pindah ke bawah kode pesanan dan nominal agar tabel tidak perlu digeser.
-export function TabelPembayaran({ daftar, pesanKosong }: PropsTabelPembayaran) {
+export function TabelPembayaran({ daftar, pesanKosong, kueri }: PropsTabelPembayaran) {
   return (
     <Table>
       <TableHeader>
@@ -95,9 +96,11 @@ export function TabelPembayaran({ daftar, pesanKosong }: PropsTabelPembayaran) {
               {/*   Tugas 8 · Adelio */}
               <TableCell className="text-right align-top">
                 <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                  {/* [AI] prompt: "Buat komponen DialogDetail yang dibuka lewat parameter ?detail= di URL, pakai di halaman /admin/pesanan dan /admin/verifikasi untuk menampilkan komponen rincian yang sudah ada tanpa pindah halaman dan tanpa kehilangan filter, lalu isi otomatis kode pesanan di form Catat laporan bayar dari parameter ?kode=." */}
+                  {/*   Revisi dosen · Willy */}
                   <Button variant={baris.statusVerifikasi === 'menunggu' ? 'default' : 'ghost'} size="sm" asChild>
-                    <Link href={`/admin/verifikasi/${baris.idPembayaran}`}>
-                      {baris.statusVerifikasi === 'menunggu' ? 'Verifikasi' : 'Detail'}
+                    <Link href={`?${kueri}&detail=${baris.idPembayaran}`} scroll={false}>
+                      Detail
                     </Link>
                   </Button>
                   {baris.statusVerifikasi === 'menunggu' && (

@@ -15,6 +15,9 @@ export const metadata = { title: 'Masuk' };
 // [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
 //   Tugas 9 · Willy
 // ?lanjut= (misalnya /checkout) diteruskan ke tombol Google, agar setelah login pelanggan kembali ke halaman itu.
+// [AI] prompt: "Gabungkan halaman masuk menjadi satu form tanpa pembagian Pelanggan dan Admin, berisi tombol Masuk dengan Google dan isian email serta password, tanpa mengubah pemeriksaan password di server."
+//   Revisi dosen · Willy
+// Satu form untuk semua orang: peran ditentukan server dari akunnya, bukan dari bagian halaman yang dipakai.
 export default async function HalamanMasuk({ searchParams }: PageProps<'/masuk'>) {
   // Yang sudah masuk tidak perlu mengisi form lagi.
   const penggunaMasuk = await ambilPenggunaMasuk();
@@ -32,27 +35,24 @@ export default async function HalamanMasuk({ searchParams }: PageProps<'/masuk'>
         <h1 className="mt-1 text-2xl font-bold">Masuk</h1>
       </div>
 
-      <section aria-labelledby="judul-pelanggan" className="grid gap-3">
-        <h2 id="judul-pelanggan" className="font-semibold">
-          Pelanggan
-        </h2>
+      {/* [AI] prompt: "Gabungkan halaman masuk menjadi satu form tanpa pembagian Pelanggan dan Admin, berisi tombol Masuk dengan Google dan isian email serta password, tanpa mengubah pemeriksaan password di server." */}
+      {/*   Revisi dosen · Willy */}
+      <div className="grid gap-3">
         {/* <a> biasa, bukan <Link>: tujuannya Route Handler yang mengarahkan ke situs Google, jadi perlu
             navigasi penuh browser, bukan perpindahan halaman di sisi klien. */}
         <Button asChild variant="outline" className="h-11 w-full">
           <a href={`/api/auth/google/mulai?lanjut=${encodeURIComponent(tujuan)}`}>Masuk dengan Google</a>
         </Button>
-        <p className="text-sm text-muted-foreground">Belum punya akun? Akun pelanggan dibuat otomatis saat pertama masuk.</p>
-      </section>
+        <p className="text-sm text-muted-foreground">Belum punya akun? Masuk dengan Google, akun dibuat otomatis.</p>
+      </div>
 
-      <Separator />
+      <div className="flex items-center gap-3">
+        <Separator className="flex-1" />
+        <span className="text-sm text-muted-foreground">atau</span>
+        <Separator className="flex-1" />
+      </div>
 
-      <section aria-labelledby="judul-staf" className="grid gap-3">
-        <h2 id="judul-staf" className="font-semibold">
-          Admin dan staf dapur
-        </h2>
-        <FormMasuk />
-        <p className="text-sm text-muted-foreground">Akun staf dibuat oleh admin.</p>
-      </section>
+      <FormMasuk />
     </main>
   );
 }
