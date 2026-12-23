@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { JudulHalaman } from '@/components/umum/judul-halaman';
 import { wajibPeran } from '@/lib/auth';
 import { formatRupiah } from '@/lib/util/format-rupiah';
@@ -64,7 +65,16 @@ export default async function HalamanDetailPesanan({ params }: PageProps<'/pesan
 
   return (
     <>
-      <JudulHalaman judul={pesanan.kodePesanan} />
+      {/* [AI] prompt: "Buat halaman /pesanan/[kode]/invoice dengan komponen DokumenInvoice yang mengikuti tampilan dokumen PO, berisi rincian pesanan, pembayaran yang sudah diterima, sisa tagihan, dan status, lengkap dengan tombol cetak atau simpan PDF, lalu tambahkan tautan Lihat invoice di judul halaman detail pesanan." */}
+      {/*   Revisi dosen · Willy */}
+      <JudulHalaman
+        judul={pesanan.kodePesanan}
+        aksi={
+          <Button variant="outline" asChild>
+            <Link href={`/pesanan/${pesanan.kodePesanan}/invoice`}>Lihat invoice</Link>
+          </Button>
+        }
+      />
 
       <div className="grid max-w-2xl gap-5">
         {/* [AI] prompt: "Jadikan bagian pembayaran di halaman detail pesanan pelanggan sebuah kartu di posisi paling atas yang menampilkan kode pesanan, nominal, rekening toko, dan batas bayar dengan tombol salin, lalu ganti tombol kirim bukti via WhatsApp dengan form unggah bukti yang mencatat laporan pembayaran." */}
