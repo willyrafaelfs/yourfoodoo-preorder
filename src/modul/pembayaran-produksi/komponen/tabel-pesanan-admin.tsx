@@ -17,10 +17,17 @@ import { BadgeStatusPesanan } from './badge-status-pesanan';
 export function TabelPesananAdmin({
   daftar,
   pesanKosong,
+  kueri,
 }: {
   daftar: Awaited<ReturnType<typeof ambilDaftarPesananAdmin>>;
   pesanKosong: string;
+  kueri: string;
 }) {
+  // [AI] prompt: "Buat komponen DialogDetail yang dibuka lewat parameter ?detail= di URL, pakai di halaman /admin/pesanan dan /admin/verifikasi untuk menampilkan komponen rincian yang sudah ada tanpa pindah halaman dan tanpa kehilangan filter, lalu isi otomatis kode pesanan di form Catat laporan bayar dari parameter ?kode=."
+  //   Revisi dosen · Willy
+  // Tautan pop-up membawa serta filter yang sedang dipakai (kueri), agar daftarnya tidak berubah.
+  const tautanDetail = (kode: string) => `?${new URLSearchParams([...new URLSearchParams(kueri), ['detail', kode]])}`;
+
   return (
     <Table>
       <TableHeader>
@@ -46,7 +53,7 @@ export function TabelPesananAdmin({
           return (
             <TableRow key={baris.kodePesanan}>
               <TableCell className="align-top whitespace-normal">
-                <Link href={`/admin/pesanan/${baris.kodePesanan}`} className="font-mono font-medium whitespace-nowrap hover:underline">
+                <Link href={tautanDetail(baris.kodePesanan)} scroll={false} className="font-mono font-medium whitespace-nowrap hover:underline">
                   {baris.kodePesanan}
                 </Link>
                 <div className="text-muted-foreground">{baris.namaPelanggan}</div>
@@ -79,7 +86,9 @@ export function TabelPesananAdmin({
               </TableCell>
               <TableCell className="text-right align-top">
                 <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/admin/pesanan/${baris.kodePesanan}`}>Detail</Link>
+                  <Link href={tautanDetail(baris.kodePesanan)} scroll={false}>
+                    Detail
+                  </Link>
                 </Button>
               </TableCell>
             </TableRow>
