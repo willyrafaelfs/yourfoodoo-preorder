@@ -1,6 +1,6 @@
 // [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
 //   Tugas 9 · Willy
-// Login Google pelanggan, ditulis sendiri dengan fetch (tanpa Auth.js atau pustaka OAuth).
+// Login Google (pelanggan, admin, dan staf dapur), ditulis sendiri dengan fetch (tanpa Auth.js atau pustaka OAuth).
 // Alasannya: admin dan staf sudah memakai sesi di tabel `sesi` (Tugas 8). Bila pelanggan memakai Auth.js,
 // aplikasi punya dua mekanisme sesi yang harus dijaga bersama. Dengan cara ini Google hanya dipakai untuk
 // memastikan "orang ini pemilik email X"; setelah itu buatSesi() yang sama dipakai untuk semua peran,
@@ -10,11 +10,11 @@
 // 1. /api/auth/google/mulai   : buat state + code_verifier acak, simpan di cookie, arahkan browser ke Google.
 // 2. Google                   : pengguna memilih akun dan setuju, lalu Google mengarahkan kembali dengan ?code=&state=.
 // 3. /api/auth/google/callback: cocokkan state, tukar code (+ code_verifier) dengan token, ambil profil,
-//                               cari/buat akun pelanggan, buat sesi.
+//                               cari akun (atau buat akun pelanggan), buat sesi.
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { cekProfilLengkap } from '@/lib/auth';
+import { cekProfilLengkap, type Peran } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { pengguna } from '@/lib/db/skema';
 
@@ -153,15 +153,21 @@ export async function ambilProfilGoogle(code: string, verifier: string, urlCallb
 
 // [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
 //   Tugas 9 · Willy
+// [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+//   Revisi dosen · Willy
 export type HasilAkunGoogle =
-  | { diterima: true; idPengguna: number; sudahLengkap: boolean }
+  | { diterima: true; idPengguna: number; peran: Peran; sudahLengkap: boolean }
   | { diterima: false; pesan: string };
 
 // [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."
 //   Tugas 9 · Willy
 // Urutan pencarian: google_id dulu (tetap walau email diganti), lalu email, lalu buat akun baru.
 // Galat basis data dilempar ke pemanggil (callback) yang mencatatnya dan menampilkan pesan ramah.
-export async function cariAtauBuatPelangganGoogle(profil: ProfilGoogle): Promise<HasilAkunGoogle> {
+// [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+//   Revisi dosen · Willy
+// Berlaku untuk semua peran. Akun baru yang dibuat di sini selalu pelanggan: Google tidak pernah membuat
+// admin atau staf, keduanya hanya dibuat lewat halaman Akun staf.
+export async function cariAtauBuatAkunGoogle(profil: ProfilGoogle): Promise<HasilAkunGoogle> {
   const kolom = {
     idPengguna: pengguna.idPengguna,
     peran: pengguna.peran,
@@ -179,13 +185,20 @@ export async function cariAtauBuatPelangganGoogle(profil: ProfilGoogle): Promise
     : await db.select(kolom).from(pengguna).where(eq(pengguna.email, profil.email)).limit(1);
 
   if (akun) {
-    // Admin dan staf wajib masuk lewat password (ck_pengguna_login). Bila Google diterima di sini,
-    // siapa pun yang menguasai email itu di Google bisa melewati password admin.
-    if (akun.peran !== 'pelanggan') {
-      return { diterima: false, pesan: 'Akun ini memakai login email dan password. Silakan masuk lewat form admin dan staf.' };
-    }
     if (!akun.statusAktif) {
       return { diterima: false, pesan: 'Akun ini sedang dinonaktifkan. Silakan hubungi admin Yourfoodoo.' };
+    }
+    // Kolom peran bertipe VARCHAR; isinya dijamin salah satu Peran oleh ck_pengguna_peran.
+    const peran = akun.peran as Peran;
+    // [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+    //   Revisi dosen · Willy
+    // Admin dan staf yang sudah terhubung ke satu akun Google tidak boleh diambil alih akun Google lain yang
+    // emailnya sama. Hubungannya baru lepas bila admin mengganti email akun itu di halaman Akun staf.
+    if (peran !== 'pelanggan' && akun.googleId !== null && akun.googleId !== profil.googleId) {
+      return {
+        diterima: false,
+        pesan: 'Akun ini sudah terhubung ke akun Google lain. Silakan hubungi admin Yourfoodoo.',
+      };
     }
     // Ditemukan lewat email tetapi google_id berbeda (misalnya data contoh yang google_id-nya rekaan):
     // Google sudah memastikan orang ini pemilik email tersebut, jadi akunnya dihubungkan ke akun Google ini.
@@ -193,7 +206,9 @@ export async function cariAtauBuatPelangganGoogle(profil: ProfilGoogle): Promise
       // Setara SQL: UPDATE pengguna SET google_id = $1 WHERE id_pengguna = $2;
       await db.update(pengguna).set({ googleId: profil.googleId }).where(eq(pengguna.idPengguna, akun.idPengguna));
     }
-    return { diterima: true, idPengguna: akun.idPengguna, sudahLengkap: cekProfilLengkap(akun.noHp, akun.alamat) };
+    // Nomor HP dan alamat hanya dibutuhkan pelanggan, jadi admin dan staf selalu dianggap lengkap.
+    const sudahLengkap = peran !== 'pelanggan' || cekProfilLengkap(akun.noHp, akun.alamat);
+    return { diterima: true, idPengguna: akun.idPengguna, peran, sudahLengkap };
   }
 
   // 3. Belum ada sama sekali → akun pelanggan baru. no_hp dan alamat dilengkapi di /profil.
@@ -203,7 +218,7 @@ export async function cariAtauBuatPelangganGoogle(profil: ProfilGoogle): Promise
     .insert(pengguna)
     .values({ nama: profil.nama, email: profil.email, googleId: profil.googleId, peran: 'pelanggan' })
     .returning({ idPengguna: pengguna.idPengguna });
-  return { diterima: true, idPengguna: baru.idPengguna, sudahLengkap: false };
+  return { diterima: true, idPengguna: baru.idPengguna, peran: 'pelanggan', sudahLengkap: false };
 }
 
 // [AI] prompt: "Tambahkan login Google untuk pelanggan dengan alur Authorization Code dan PKCE memakai fetch ke endpoint Google, lalu buat atau hubungkan akun pelanggan berdasarkan google_id dan email, dan simpan sesinya di tabel sesi yang sudah ada."

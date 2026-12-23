@@ -124,6 +124,10 @@ export async function tambahStaf(_stateSebelum: HasilAksi, formData: FormData): 
 //   Tugas 8 · Willy
 // Id diikat lewat ubahStaf.bind(null, id) di halaman ubah. Perubahan akun dan penghapusan sesi ada dalam satu
 // transaksi: keduanya berhasil, atau keduanya batal.
+// [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+//   Revisi dosen · Willy
+// Email baru berarti pemilik akun Google yang lama tidak boleh masuk lagi: google_id dikosongkan dan semua
+// sesinya dihapus. Akun Google pada email baru terhubung saat pertama kali dipakai masuk.
 export async function ubahStaf(
   idPengguna: number,
   _stateSebelum: HasilAksi,
@@ -156,10 +160,10 @@ export async function ubahStaf(
     await db.transaction(async (tx) => {
       const adminAktifTerakhir = await cekAdminAktifTerakhir(tx, id);
 
-      // Setara SQL: SELECT peran, status_aktif FROM pengguna
+      // Setara SQL: SELECT email, peran, status_aktif FROM pengguna
       //             WHERE id_pengguna = $1 AND peran IN ('admin', 'staf_dapur') FOR UPDATE;
       const [lama] = await tx
-        .select({ peran: pengguna.peran, statusAktif: pengguna.statusAktif })
+        .select({ email: pengguna.email, peran: pengguna.peran, statusAktif: pengguna.statusAktif })
         .from(pengguna)
         .where(and(eq(pengguna.idPengguna, id), inArray(pengguna.peran, [...NILAI_PERAN_STAF])))
         .for('update');
@@ -175,17 +179,29 @@ export async function ubahStaf(
         );
       }
 
+      // [AI] prompt: "Izinkan admin dan staf dapur masuk dengan Google bila emailnya sudah terdaftar di tabel pengguna, arahkan sesuai perannya, tolak akun Google lain yang mencoba memakai akun yang sudah terhubung, lepaskan hubungan Google saat email staf diganti, lalu ganti email admin dan satu staf dapur di data awal dengan Gmail uji yang saya berikan."
+      //   Revisi dosen · Willy
+      // Email dari form sudah huruf kecil (skema Zod), sama seperti yang tersimpan.
+      const emailBerubah = email !== lama.email;
+
       // Setara SQL: UPDATE pengguna SET nama = $1, email = $2, peran = $3, status_aktif = $4
-      //             [, password_hash = $5] WHERE id_pengguna = $6;
+      //             [, password_hash = $5] [, google_id = NULL] WHERE id_pengguna = $6;
       await tx
         .update(pengguna)
-        .set({ nama, email, peran, statusAktif, ...(passwordHashBaru && { passwordHash: passwordHashBaru }) })
+        .set({
+          nama,
+          email,
+          peran,
+          statusAktif,
+          ...(passwordHashBaru && { passwordHash: passwordHashBaru }),
+          ...(emailBerubah && { googleId: null }),
+        })
         .where(eq(pengguna.idPengguna, id));
 
       // Keuntungan session di server: cukup hapus barisnya, dan akun itu langsung keluar dari semua perangkat.
       // Dengan JWT tanpa tabel, token lama tetap berlaku sampai kedaluwarsa.
       // Setara SQL: DELETE FROM sesi WHERE id_pengguna = $1;
-      if (passwordHashBaru || peran !== lama.peran || statusAktif !== lama.statusAktif) {
+      if (emailBerubah || passwordHashBaru || peran !== lama.peran || statusAktif !== lama.statusAktif) {
         await tx.delete(sesi).where(eq(sesi.idPengguna, id));
       }
     });
