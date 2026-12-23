@@ -10,3 +10,12 @@ export function ambilKontakToko(): { nomorWa: string | null; rekening: string | 
   const rekening = (process.env.REKENING_TOKO ?? '').trim();
   return { nomorWa: nomorWa || null, rekening: rekening || null };
 }
+
+// [AI] prompt: "Jadikan bagian pembayaran di halaman detail pesanan pelanggan sebuah kartu di posisi paling atas yang menampilkan kode pesanan, nominal, rekening toko, dan batas bayar dengan tombol salin, lalu ganti tombol kirim bukti via WhatsApp dengan form unggah bukti yang mencatat laporan pembayaran."
+//   Revisi dosen · Willy
+// REKENING_TOKO berisi satu kalimat ("Bank ... · No. ... · a.n. ..."). Untuk tombol salin hanya nomornya yang
+// diambil, supaya bisa langsung ditempel di aplikasi bank. Tanpa deretan angka, seluruh kalimat disalin.
+export function ambilNomorRekening(rekening: string): string {
+  const nomor = rekening.match(/\d[\d -]{5,}\d/)?.[0];
+  return nomor ? nomor.replace(/\D/g, '') : rekening;
+}

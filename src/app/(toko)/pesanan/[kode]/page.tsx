@@ -11,9 +11,10 @@ import {
   LABEL_STATUS_PESANAN,
   pesananKedaluwarsa,
 } from '@/modul/katalog-pesanan/label-status';
-import { ambilKontakToko } from '@/modul/pembayaran-produksi/kontak-toko';
+import { ambilKontakToko, ambilNomorRekening } from '@/modul/pembayaran-produksi/kontak-toko';
+import { FormUnggahBukti } from '@/modul/pembayaran-produksi/komponen/form-unggah-bukti';
 import { TombolBatalPesanan } from '@/modul/pembayaran-produksi/komponen/tombol-batal-pesanan';
-import { TombolKirimBukti } from '@/modul/pembayaran-produksi/komponen/tombol-kirim-bukti';
+import { TombolSalin } from '@/modul/pembayaran-produksi/komponen/tombol-salin';
 import { ambilDetailPesananPelanggan } from '@/modul/pembayaran-produksi/queries';
 import {
   LABEL_JENIS_PEMBAYARAN,
@@ -28,6 +29,9 @@ import {
 export const metadata = { title: 'Detail pesanan' };
 export const dynamic = 'force-dynamic';
 
+// [AI] prompt: "Jadikan bagian pembayaran di halaman detail pesanan pelanggan sebuah kartu di posisi paling atas yang menampilkan kode pesanan, nominal, rekening toko, dan batas bayar dengan tombol salin, lalu ganti tombol kirim bukti via WhatsApp dengan form unggah bukti yang mencatat laporan pembayaran."
+//   Revisi dosen · Willy
+// Kartu pembayaran ada di paling atas. Bukti diunggah di sini; WhatsApp hanya tautan bantuan, tidak mencatat apa pun.
 // W-05. Pesanan milik orang lain dijawab 404 (bukan 403) supaya keberadaannya tidak bocor.
 export default async function HalamanDetailPesanan({ params }: PageProps<'/pesanan/[kode]'>) {
   const pelanggan = await wajibPeran('pelanggan');
@@ -40,15 +44,85 @@ export default async function HalamanDetailPesanan({ params }: PageProps<'/pesan
   if (!pesanan) notFound();
 
   const kedaluwarsa = pesananKedaluwarsa(pesanan.statusPesanan, pesanan.batasBayar);
-  const adaLaporanMenunggu = pesanan.riwayatBayar.some((bayar) => bayar.statusVerifikasi === 'menunggu');
+  const laporanMenunggu = pesanan.riwayatBayar.find((bayar) => bayar.statusVerifikasi === 'menunggu');
   const tagihan = pesanan.tagihan?.tagihan ?? null;
-  const { rekening } = ambilKontakToko();
+  const { rekening, nomorWa } = ambilKontakToko();
+  // [AI] prompt: "Jadikan bagian pembayaran di halaman detail pesanan pelanggan sebuah kartu di posisi paling atas yang menampilkan kode pesanan, nominal, rekening toko, dan batas bayar dengan tombol salin, lalu ganti tombol kirim bukti via WhatsApp dengan form unggah bukti yang mencatat laporan pembayaran."
+  //   Revisi dosen · Willy
+  // Yang ditampilkan kartu: tagihan yang harus dibayar, atau laporan yang sedang diperiksa admin.
+  const bayar = laporanMenunggu
+    ? { jenis: laporanMenunggu.jenis as JenisPembayaran, nominal: Math.round(Number(laporanMenunggu.nominal)) }
+    : tagihan;
+  // riwayatBayar terurut terbaru dulu, jadi baris pertama adalah laporan terakhir.
+  const ditolak = tagihan && pesanan.riwayatBayar[0]?.statusVerifikasi === 'ditolak' ? pesanan.riwayatBayar[0] : null;
+  const tautanWa =
+    laporanMenunggu && nomorWa
+      ? `https://wa.me/${nomorWa}?text=${encodeURIComponent(
+          `Halo Yourfoodoo, saya ${pelanggan.nama}. Saya ingin bertanya soal pembayaran pesanan ${pesanan.kodePesanan} sebesar ${formatRupiah(laporanMenunggu.nominal)}.`,
+        )}`
+      : null;
 
   return (
     <>
       <JudulHalaman judul={pesanan.kodePesanan} />
 
       <div className="grid max-w-2xl gap-5">
+        {/* [AI] prompt: "Jadikan bagian pembayaran di halaman detail pesanan pelanggan sebuah kartu di posisi paling atas yang menampilkan kode pesanan, nominal, rekening toko, dan batas bayar dengan tombol salin, lalu ganti tombol kirim bukti via WhatsApp dengan form unggah bukti yang mencatat laporan pembayaran." */}
+        {/*   Revisi dosen · Willy */}
+        {bayar && (
+          <section className="grid gap-4 rounded-lg border-2 border-primary bg-card p-4 text-sm">
+            <h2 className="text-base font-semibold">{laporanMenunggu ? 'Menunggu verifikasi' : 'Pembayaran'}</h2>
+            <dl className="grid gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <dt className="text-muted-foreground">Kode pesanan</dt>
+                  <dd className="font-mono text-lg font-semibold">{pesanan.kodePesanan}</dd>
+                </div>
+                <TombolSalin teks={pesanan.kodePesanan} label="Kode pesanan" />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <dt className="text-muted-foreground">Nominal {LABEL_JENIS_PEMBAYARAN[bayar.jenis]}</dt>
+                  <dd className="text-2xl font-bold tabular-nums">{formatRupiah(bayar.nominal)}</dd>
+                </div>
+                <TombolSalin teks={String(bayar.nominal)} label="Nominal" />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <dt className="text-muted-foreground">Rekening toko</dt>
+                  <dd className="text-lg font-semibold break-words">
+                    {rekening ?? 'Rekening toko belum diatur. Hubungi admin.'}
+                  </dd>
+                </div>
+                {rekening && <TombolSalin teks={ambilNomorRekening(rekening)} label="Nomor rekening" />}
+              </div>
+              {!laporanMenunggu && (
+                <div>
+                  <dt className="text-muted-foreground">Batas bayar</dt>
+                  <dd className="font-medium">
+                    {bayar.jenis === 'pelunasan'
+                      ? 'Paling lambat H-1 sebelum tanggal terima.'
+                      : `${formatWaktu(pesanan.batasBayar)} (sisa ${formatSisaWaktu(pesanan.batasBayar)})`}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {ditolak && (
+              <p className="text-destructive">
+                Bukti sebelumnya ditolak{ditolak.catatan ? `: ${ditolak.catatan}` : '.'} Silakan unggah lagi.
+              </p>
+            )}
+            {tagihan && !laporanMenunggu && <FormUnggahBukti kodePesanan={pesanan.kodePesanan} />}
+            {laporanMenunggu && <p>Bukti sudah dikirim dan menunggu verifikasi admin.</p>}
+            {tautanWa && (
+              <a href={tautanWa} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                Hubungi toko lewat WhatsApp
+              </a>
+            )}
+          </section>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={kedaluwarsa || pesanan.statusPesanan === 'dibatalkan' ? 'destructive' : 'secondary'}>
             {kedaluwarsa ? 'Kedaluwarsa' : (LABEL_STATUS_PESANAN[pesanan.statusPesanan] ?? pesanan.statusPesanan)}
@@ -58,11 +132,6 @@ export default async function HalamanDetailPesanan({ params }: PageProps<'/pesan
           </Badge>
         </div>
 
-        {pesanan.statusPesanan === 'menunggu_pembayaran' && !kedaluwarsa && (
-          <p className="text-sm text-muted-foreground">
-            Bayar sebelum {formatWaktu(pesanan.batasBayar)} (sisa {formatSisaWaktu(pesanan.batasBayar)}).
-          </p>
-        )}
         {kedaluwarsa && <p className="text-sm text-destructive">Pesanan kedaluwarsa, silakan pesan ulang.</p>}
         {pesanan.statusPesanan === 'dibatalkan' && pesanan.alasanBatal && (
           <p className="text-sm text-muted-foreground">Alasan pembatalan: {pesanan.alasanBatal}</p>
@@ -104,25 +173,7 @@ export default async function HalamanDetailPesanan({ params }: PageProps<'/pesan
           </div>
         </section>
 
-        {(tagihan || adaLaporanMenunggu) && (
-          <section className="grid gap-3 rounded-lg border bg-card p-4 text-sm">
-            <h2 className="font-semibold">{tagihan ? 'Pembayaran' : 'Menunggu verifikasi'}</h2>
-            <p className="text-muted-foreground">{rekening ?? 'Rekening toko belum diatur. Hubungi admin.'}</p>
-            {tagihan && (
-              <p>
-                {LABEL_JENIS_PEMBAYARAN[tagihan.jenis]}:{' '}
-                <span className="text-base font-semibold">{formatRupiah(tagihan.nominal)}</span>
-                {tagihan.jenis === 'pelunasan' && (
-                  <span className="block text-muted-foreground">Lunasi paling lambat H-1 sebelum tanggal terima.</span>
-                )}
-              </p>
-            )}
-            {!tagihan && <p>Laporan bayarmu sedang diperiksa admin. Kirim ulang buktinya bila perlu.</p>}
-            <TombolKirimBukti kodePesanan={pesanan.kodePesanan} />
-          </section>
-        )}
-
-        {!tagihan && !adaLaporanMenunggu && pesanan.tagihan?.alasan && !kedaluwarsa && (
+        {!tagihan && !laporanMenunggu && pesanan.tagihan?.alasan && !kedaluwarsa && (
           <p className="text-sm text-muted-foreground">{pesanan.tagihan.alasan}</p>
         )}
 
