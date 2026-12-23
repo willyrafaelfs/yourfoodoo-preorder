@@ -3,7 +3,7 @@
 Sistem Informasi Pemesanan Pre-Order Kue dan Manajemen Inventori Berbasis Web pada Toko Kue Yourfoodoo.
 Proyek MK54 Project Sistem Informasi Terapan, Kelompok 4 (7A1), Semester Ganjil 2026/2027.
 
-Rancangan yang menjadi acuan: **Tugas 5 — Rancangan Final** (salinannya di `docs/`).
+Rancangan yang menjadi acuan: **Tugas 5 — Rancangan Final** (dokumennya tidak disimpan di repositori ini).
 
 ## Tim dan kepemilikan modul
 
